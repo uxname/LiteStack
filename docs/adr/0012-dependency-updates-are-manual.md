@@ -61,3 +61,11 @@ requests — are on in all four repos and say when that is urgent. Node is enfor
   majors. After an update, try removing each one and run `npm audit`; keep only what the
   audit still needs. PWA is switched off in the template and no gate runs `workbox-build`
   or `tar`, so a product that enables PWA should run `generateSW` once to see it work.
+- Every sweep also checks the two floors, which no scanner watches. Node: the releases
+  list on nodejs.org (a release marked security means raise `devEngines`, `engines`, the
+  setup script and the READMEs). Go: `task vuln` runs on the *installed* toolchain, so a
+  clean result says nothing about the `go` line in `go.mod`; run
+  `GOTOOLCHAIN=go<floor> go tool golang.org/x/vuln/cmd/govulncheck ./...` once, and
+  compare the floor with the newest patch on go.dev/dl. The first sweep found both floors
+  behind (Go 1.27.3 had three `net/http` findings fixed in 1.27.5; Node 26.12.1 missed
+  26.15.0). Image tags need the same look: refreshing a digest keeps an old tag.

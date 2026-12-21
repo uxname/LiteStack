@@ -2,7 +2,7 @@
 #
 # setup.sh — the one command that takes a fresh LiteStack clone to a runnable state.
 # Idempotent. It walks the whole path and stops at the first step that fails, saying
-# what is wrong: toolchain check (git, docker >= 27.4, go, task, node >= 26.12.1) ->
+# what is wrong: toolchain check (git, docker >= 27.4, go, task, node >= 26.15.1) ->
 # submodules -> an .env per side (`cp -n`, never overwrites) -> scripts/doctor.sh on the
 # env -> `task setup` in backend -> `npm ci` in frontend -> `npm ci` at the meta
 # root -> scripts/doctor.sh again, whole, to prove the installs left a git hook in all
@@ -36,11 +36,11 @@ step "Toolchain"
 TASK=task
 missing=()
 command -v git >/dev/null || missing+=("git")
-if ! command -v go >/dev/null; then missing+=("go (>= 1.27.3)")
-elif ! ver_ge "$(GOTOOLCHAIN=local go env GOVERSION | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)" 1.27.3; then missing+=("go >= 1.27.3 — found $(GOTOOLCHAIN=local go env GOVERSION)"); fi
+if ! command -v go >/dev/null; then missing+=("go (>= 1.27.5)")
+elif ! ver_ge "$(GOTOOLCHAIN=local go env GOVERSION | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)" 1.27.5; then missing+=("go >= 1.27.5 — found $(GOTOOLCHAIN=local go env GOVERSION)"); fi
 command -v task >/dev/null || { TASK=go-task; command -v go-task >/dev/null || missing+=("task (on Arch: go-task)"); }
-if ! command -v node >/dev/null; then missing+=("node (>= 26.12.1)")
-elif ! ver_ge "$(node -v | tr -d v)" 26.12.1; then missing+=("node >= 26.12.1 — found $(node -v)"); fi
+if ! command -v node >/dev/null; then missing+=("node (>= 26.15.1)")
+elif ! ver_ge "$(node -v | tr -d v)" 26.15.1; then missing+=("node >= 26.15.1 — found $(node -v)"); fi
 if ! command -v docker >/dev/null; then missing+=("docker (Engine >= 27.4)")
 elif ! ver_ge "$(docker --version | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)" 27.4; then
   missing+=("docker Engine >= 27.4 — found $(docker --version)"); fi
