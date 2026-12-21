@@ -44,3 +44,13 @@ requests — are on in all four repos and say when that is urgent. Node is enfor
 - Raising the Node floor means editing `devEngines`, `engines`, the Dockerfiles and
   `scripts/setup.sh` together.
 - The sentence about Renovate in ADR-0007 no longer holds; this record replaces it.
+- Three snags the first sweep (21 December 2026) hit, so the next one does not:
+  - `task update` fails `task arch` when `go get -u` lifts `oss.terrastruct.com/d2`
+    past what `go-arch-lint` builds against (d2 0.7 vs the 0.5 API); `go.mod` holds
+    `d2` and `util-go` at the older pair — put it back after an update.
+  - `task tidy:check` compares `go.mod` with the git index, so it fails on any
+    unstaged bump: `git add go.mod go.sum` before `task check`.
+  - `protokit/prototype` and the meta root have no `npm-check-updates` of their own,
+    and `npx ncu` there runs an unrelated package of that name. Use the one in
+    `frontend/` (`frontend/node_modules/.bin/ncu --packageFile package.json -u`) or
+    `npx npm-check-updates`.
