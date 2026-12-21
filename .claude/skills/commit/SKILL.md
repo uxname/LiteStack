@@ -42,9 +42,7 @@ git submodule status
 ## Step 3: Commit inside each changed submodule
 
 For **each** submodule that has changes (`protokit`, `backend`, `frontend`, in that
-order). An edited requirement in `docs/src` blocks commits in every submodule tagged with
-it until all of them are in line (`.agents/CROSS-PROJECT.md` → "Requirements"): bring
-every working tree in line first, then commit.
+order).
 
 ```bash
 cd <submodule>

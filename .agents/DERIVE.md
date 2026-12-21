@@ -28,9 +28,6 @@ The mechanical core, if you do it by hand:
    Always run `--dry-run` first and read it. After renaming, run both projects' gates
    **including the E2E suite**: three test files assert brand strings (two unit, one
    E2E), so a partial rename shows up as failing tests — one only in `verify:push`.
-   `docc check` must exit 0 straight after the rename: no tagged region holds a word the
-   rename rewrites (meta ADR-0011). A DOC402 here means the tagging rule was broken —
-   fix the region, not the fingerprint.
 5. **Install and wire env:** `scripts/setup.sh` — it copies each submodule's
    `.env.example` → `.env` (keeping existing ones) and runs `scripts/doctor.sh`; fill in
    the values until doctor passes — see [../docs/ENV-CONTRACT.md](../docs/ENV-CONTRACT.md).

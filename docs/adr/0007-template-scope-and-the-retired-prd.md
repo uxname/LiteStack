@@ -3,6 +3,8 @@
 - **Date:** 2026-09-07
 - **Status:** superseded by [ADR-0011](./0011-requirements-in-docc-bind-prototype-and-code.md); its line on Renovate by [ADR-0012](./0012-dependency-updates-are-manual.md)
 
+Note: the reasoning for retiring the PRD stays; the part that sent requirements to docc (ADR-0011) was replaced by [ADR-0013](./0013-docc-is-removed.md).
+
 ## Context
 
 `PRD.md` was written to drive three "hygiene" iterations over an already-existing

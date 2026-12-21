@@ -45,10 +45,7 @@ pairs. This skill covers only the parts that need a human.
    product left on `uxname/*` pushes into the public templates.
 4. **Rename**:
    `scripts/rename-project.sh --name <name> --display "<Brand>" --repo-owner <owner>` —
-   before installing, because it rewrites the Go module path and package names. Then
-   `docc check --max-warnings 0` from the meta root must exit 0: no tagged region holds a
-   word the rename rewrites. A DOC402 here means a region broke that rule — fix the
-   region, not the fingerprint.
+   before installing, because it rewrites the Go module path and package names.
 5. **Install and verify**: `scripts/setup.sh` — one command; it checks the toolchain, writes
    both `.env` files and runs `scripts/doctor.sh`. Fix any contract mismatch it reports;
    these fail silently at runtime otherwise.

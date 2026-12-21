@@ -47,11 +47,8 @@ returns — remove it in one meta commit:
 git submodule deinit -f protokit && git rm protokit && git commit -m "Remove the prototype"
 ```
 
-Nothing else changes: `docc.json`'s `protokit/...` masks then match nothing, the scripts
-skip a missing prototype, and the meta's instructions never link to it. A requirement
-whose only tag was in the prototype now fails `docc check` (DOC404, which names it): tag
-it in the product (or delete the paragraph) in the same commit. Its history stays in the
-prototype's own repository.
+Nothing else changes: the scripts skip a missing prototype, and the meta's instructions
+never link to it. Its history stays in the prototype's own repository.
 
 Never push a derived project's changes to the `uxname/*` upstreams.
 

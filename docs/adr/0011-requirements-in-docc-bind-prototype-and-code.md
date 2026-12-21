@@ -1,7 +1,11 @@
 # ADR 0011: product requirements live in docc and bind the prototype and the code
 
 - **Date:** 2026-10-28
-- **Status:** accepted
+- **Status:** superseded by [ADR-0013](./0013-docc-is-removed.md)
+
+Note: ADR-0013 removes docc, the `docc:` tags and the requirements documents. The
+protokit submodule (optional, one-command removal, outside the LikeC4 model) and the
+template's scope carried over from ADR-0007 still stand.
 
 ## Context
 

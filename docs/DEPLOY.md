@@ -92,9 +92,8 @@ build context (`.dockerignore`), so it can never end up inside an image.
 docker compose up -d --build   # static build, served on PROTOTYPE_PORT (default 3100)
 ```
 
-No `.env`, no backend: the prototype simulates its server in the browser. The image
-reads the requirements from the meta root (`docc.json`, `docs/`) and fetches docc
-itself, so the host needs neither Node nor docc. It is for looking at, never a
+No `.env`, no backend: the prototype simulates its server in the browser, and the image
+needs no Node on the host. It is for looking at, never a
 deployment ("no active showcase", meta ADR-0011). For work on it, the dev server
 in `protokit/prototype` reloads on every edit.
 
