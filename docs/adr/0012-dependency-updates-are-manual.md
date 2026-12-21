@@ -61,6 +61,8 @@ requests — are on in all four repos and say when that is urgent. Node is enfor
   majors. After an update, try removing each one and run `npm audit`; keep only what the
   audit still needs. PWA is switched off in the template and no gate runs `workbox-build`
   or `tar`, so a product that enables PWA should run `generateSW` once to see it work.
+- `node scripts/deps-report.mjs` (read-only; `--quick` skips govulncheck) prints all of
+  this before and after a sweep and exits 1 while something needs action.
 - Every sweep also checks the two floors, which no scanner watches. Node: the releases
   list on nodejs.org (a release marked security means raise `devEngines`, `engines`, the
   setup script and the READMEs). Go: `task vuln` runs on the *installed* toolchain, so a

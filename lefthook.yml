@@ -38,6 +38,12 @@ pre-commit:
       glob: "scripts/rename-project*"
       run: node --test scripts/rename-project.test.mjs
 
+    deps-report-selftest:
+      # The report's own rules (tag families, floor against security release), only
+      # when the report or its test changes.
+      glob: "scripts/deps-report*"
+      run: node --test scripts/deps-report.test.mjs
+
     secrets:
       # gitleaks over the staged diff — the commit's own content, which is what a
       # pre-commit gate should check. The submodules do the same on pre-commit and

@@ -77,7 +77,7 @@ BE_B_HOST_PORT="$(port SCALE_BACKEND_B_PORT 8082)"
 NET=litestack-scale-net
 # Alpine + curl, the client the stand's own comments suggest. Overridable for an
 # offline machine that has a different curl image cached.
-CLIENT_IMAGE="${SCALE_CLIENT_IMAGE:-curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777}"
+CLIENT_IMAGE="${SCALE_CLIENT_IMAGE:-curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c}"
 
 # The stand runs with OIDC_MOCK_ENABLED=true and `x-mock-sub` picks the user.
 # This exact value is the backend's own MockSub: any OTHER value falls through
