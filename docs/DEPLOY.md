@@ -524,6 +524,10 @@ ever points at an object that is not there.** A leftover object is invisible and
 costs storage; a row pointing into nothing would be a broken image in somebody's
 profile.
 
+The app deletes one kind of file itself: an avatar its owner replaced or removed
+(backend ADR-0006). If that deletion fails, the file stays and the log says
+`replaced avatar was not deleted`.
+
 There is no sweeper in the app and no lifecycle rule on the bucket, so the cost
 is storage and only storage — an unreferenced key is a UUID nobody has. If a
 bucket ever grows in a way the row count cannot explain, the two ways out are a
@@ -696,7 +700,7 @@ Bring things back in this order: the identity server
 lost), the backend, the frontend. Then sign in as an existing user and open one uploaded
 image: that one check crosses all of them. If the bucket is older than the database, some
 links point at missing files; if it is newer, some files are unreferenced, which is
-harmless. Rehearse it once before you need it.
+harmless, and avatars replaced or removed since the database backup are gone from it. Rehearse it once before you need it.
 
 How to delete one person's data, backups included:
 [`backend/.agents/OPERATIONS.md`](../backend/.agents/OPERATIONS.md) → "Personal data".

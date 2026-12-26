@@ -20,8 +20,8 @@
 #                 Keep it a brand word — surrounding " App" / " | " suffixes are preserved.
 #                 It lands in JSON, TypeScript strings and a test's regex, so characters
 #                 with a meaning there are refused; & ' . - and any alphabet are fine.
-#   --repo-owner  If set, rewrites demo refs uxname/litefront and uxname/liteend-go on the
-#                 home page to <repo-owner>/<name>, AND rewrites the backend Go module path
+#   --repo-owner  If set, rewrites demo refs uxname/litefront and uxname/liteend-go (the
+#                 footer link and the module path) to <repo-owner>/<name>, AND rewrites the backend Go module path
 #                 (github.com/uxname/liteend-go → github.com/<repo-owner>/<name>) across
 #                 go.mod, every backend *.go import, the backend *.yml configs that
 #                 reference it (.golangci.yml, gqlgen.yml, .testcoverage.yml, Taskfile.yml)
@@ -142,7 +142,7 @@ if [[ -d "$ROOT/protokit/prototype" ]]; then
 fi
 
 if [[ -n "$REPO_OWNER" ]]; then
-  # The footer's GitHub link, the install command the landing page copies, and its test.
+  # The footer's GitHub link.
   replace_all frontend uxname/litefront "$REPO_OWNER/$NAME" ':!*.md'
 
   # Backend Go module path: it prefixes every internal import, and the configs name it too
