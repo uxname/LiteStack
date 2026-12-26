@@ -105,6 +105,18 @@ the cross-project pairs (see [ENV-CONTRACT.md](./ENV-CONTRACT.md)). It reads eac
 the way the apps do — exported variable first, then that side's `.env` — so it works with
 or without the files.
 
+### Project names, and a stand created before them
+
+Each compose file fixes its project name (`liteend`, `litefront`;
+`scripts/rename-project.sh` turns them into the product's own), so two checkouts
+in folders called `backend` no longer share containers and volumes. A stand or a
+bare server started earlier runs under the folder name (`backend`, `frontend`).
+Stop those containers once before the next `up` (`docker ps` shows them;
+`docker stop <name>`), or both sets run side by side. The old volumes are kept
+but not picked up: to go on with the old local data, run with `-p backend`.
+Check first that the volume is this product's and not another checkout's.
+Dokploy sets its own project name and is not affected.
+
 ## Health probes — which URL to point what at
 
 The backend answers two different questions at two URLs, and they are not
