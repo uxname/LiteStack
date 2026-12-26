@@ -44,6 +44,16 @@ pre-commit:
       glob: "scripts/deps-report*"
       run: node --test scripts/deps-report.test.mjs
 
+    graphql-schema:
+      # ADR-0014: the frontend's operations and generated files still fit the backend
+      # schema. In memory, no running backend; skips without both sides and their deps.
+      run: node scripts/check-graphql-schema.mjs
+
+    graphql-schema-selftest:
+      # The check's own test, only when the check itself changes.
+      glob: "scripts/check-graphql-schema*.mjs"
+      run: node --test scripts/check-graphql-schema.test.mjs
+
     secrets:
       # gitleaks over the staged diff — the commit's own content, which is what a
       # pre-commit gate should check. The submodules do the same on pre-commit and

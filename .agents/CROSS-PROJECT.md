@@ -34,6 +34,8 @@ up or `gen` fails.**
 The types flow one way: edit `backend/internal/graph/schema.graphqls` (gqlgen is
 schema-first — that file is the source of truth) → `task gen` in the backend → start the
 backend → `npm run gen` in the frontend → build the UI from `@generated/*`.
+The meta `pre-commit` fails while the frontend's generated files or operations do not match
+that file ([ADR-0014](../docs/adr/0014-meta-hook-compares-graphql-schema.md)).
 
 > The frontend holds some dependencies back precisely because they break this seam —
 > see `frontend/.ncurc.yml` before "fixing" an outdated package.

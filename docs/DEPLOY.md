@@ -92,6 +92,9 @@ build context (`.dockerignore`), so it can never end up inside an image.
 docker compose up -d --build   # static build, served on PROTOTYPE_PORT (default 3100)
 ```
 
+It listens on `127.0.0.1` only; `PROTOTYPE_HOST=0.0.0.0` opens it to the local network,
+for a phone (only on a network you trust).
+
 No `.env`, no backend: the prototype simulates its server in the browser, and the image
 needs no Node on the host. It is for looking at, never a
 deployment ("no active showcase", meta ADR-0011). For work on it, the dev server

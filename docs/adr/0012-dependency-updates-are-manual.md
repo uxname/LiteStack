@@ -63,10 +63,9 @@ requests — are on in all four repos and say when that is urgent. Node is enfor
 - Temporary `overrides` (a `package.json` cannot hold a comment, so the reason is here).
   `frontend/` forces `tar` 8, `minimatch` 11, `glob` 14 and `css-what` 8, and
   `protokit/prototype` forces `minimatch` 11: dev-only chains whose parents (nitropack's
-  node-pre-gyp, graphql-config, workbox-build, svgo) still ask for the older, vulnerable
+  node-pre-gyp, graphql-config, svgo) still ask for the older, vulnerable
   majors. After an update, try removing each one and run `npm audit`; keep only what the
-  audit still needs. PWA is switched off in the template and no gate runs `workbox-build`
-  or `tar`, so a product that enables PWA should run `generateSW` once to see it work.
+  audit still needs.
 - `node scripts/deps-report.mjs` (read-only; `--quick` skips govulncheck) prints all of
   this before and after a sweep and exits 1 while something needs action.
 - Every sweep also checks the two floors, which no scanner watches. Node: the releases

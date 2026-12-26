@@ -16,7 +16,7 @@
 #                 with a suffix for everything Docker names: <name>-api for the backend,
 #                 <name>-web for the frontend (images, network, proxy aliases).
 #   --display     Human brand word (default: Title-Cased --name). Replaces "LiteFront"
-#                 in PWA manifest, page <title>s, meta tags, and the header.
+#                 in page <title>s, meta tags, and the header.
 #                 Keep it a brand word — surrounding " App" / " | " suffixes are preserved.
 #                 It lands in JSON, TypeScript strings and a test's regex, so characters
 #                 with a meaning there are refused; & ' . - and any alphabet are fine.
