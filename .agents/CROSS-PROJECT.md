@@ -21,8 +21,7 @@ Basic-Auth proxy.
   **`backend`**
 - UI, routing, client state, styling, GraphQL operations the browser sends →
   **`frontend`**
-- A full-stack feature → **both, backend first** (define the schema and resolver, then
-  regenerate and consume the types). Use the `full-stack-feature` skill.
+- A full-stack feature → the `full-stack-feature` skill: it owns the order.
 
 ## The four seams
 
@@ -32,7 +31,7 @@ The frontend runs `npm run gen` against the backend's **running** schema at
 `VITE_GRAPHQL_API_URL` (default `http://localhost:4000/graphql`). **The backend must be
 up or `gen` fails.**
 
-Order for a full-stack change: edit `backend/internal/graph/schema.graphqls` (gqlgen is
+The types flow one way: edit `backend/internal/graph/schema.graphqls` (gqlgen is
 schema-first — that file is the source of truth) → `task gen` in the backend → start the
 backend → `npm run gen` in the frontend → build the UI from `@generated/*`.
 
@@ -48,15 +47,15 @@ neither may ship enabled.
 
 ### 3. `CORS_ORIGIN` gates HTTP **and** WebSockets
 
-The backend's `CORS_ORIGIN` must include the SPA origin (`http://localhost:3000`).
-Since gqlgen moved to the `coder/websocket` adapter, that same list authorizes the
-**WebSocket handshake**, so a wrong or whitespace-damaged entry no longer just breaks
-CORS — it silently refuses subscriptions from that origin. Entries are trimmed on load;
-an empty list means "any origin", which the backend refuses in production but *not* on
-other non-production environments.
+The backend's `CORS_ORIGIN` must include the SPA origin (`http://localhost:3000`): the
+same list authorizes the **WebSocket handshake**, so a wrong entry also refuses
+subscriptions from that origin. The must-match pairs, and what an empty value means, are
+in [../docs/ENV-CONTRACT.md](../docs/ENV-CONTRACT.md); `scripts/doctor.sh` checks them.
 
-The must-match pairs are documented in [../docs/ENV-CONTRACT.md](../docs/ENV-CONTRACT.md)
-and checked mechanically by `scripts/doctor.sh`.
+The backend serves subscriptions (`graphql-transport-ws`); the frontend does not
+subscribe yet, and its CSP would block the socket. What the first subscription needs:
+[frontend/.agents/ARCHITECTURE.md](../frontend/.agents/ARCHITECTURE.md) → "A GraphQL
+subscription".
 
 ### 4. `requestId` is the correlation key between the two logs
 
@@ -90,7 +89,9 @@ How code, tests, log lines and commit messages are written:
   Biome (double quotes). Never copy formatting or lint config across the boundary.
 - **Run the projects separately**, each per its own `AGENTS.md`; there is no root
   orchestration. Backend: `cd backend && task start:dev` (brings up Docker
-  db+redis+object store, runs migrations, hot reload). Both need their own `.env`.
+  db+redis+object store, runs migrations, hot reload). Each reads its own variables,
+  exported or from its optional `.env`
+  ([ADR-0006](../docs/adr/0006-env-vars-are-the-config-source-env-file-optional.md)).
 - **Every shared value has exactly one owner file.** Every other file — document,
   config, compose file, code comment — points at it instead of restating it. This is
   not a Markdown rule: a number copied into a compose comment drifts exactly as fast.

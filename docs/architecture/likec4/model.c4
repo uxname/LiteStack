@@ -4,12 +4,13 @@
 //   validate: npm run likec4:validate
 // Fallback without an install: npx -y likec4@1 <command> docs/architecture/likec4
 // (the CLI major is pinned: the scoped @likec4/cli package is a dead 0.x line
-// without the validate command). Tested with likec4 1.59.3.
+// without the validate command). Tested with likec4 1.62.0.
 // Rule: changed code or deploy configs (compose/Dockerfile/ENV-CONTRACT) —
 // update this diagram in the same commit.
 //
 // LiteStack is a boilerplate meta-repository: it owns no application code,
-// only two submodules (backend/ = liteend-go, frontend/ = litefront) and the
+// only submodules (backend/ = liteend-go, frontend/ = litefront, and the
+// prototype protokit/, which never runs in production and is not drawn) and the
 // shared contracts. The diagram shows the system as it lives in production,
 // plus the "build server → registry → run server" deployment path from
 // docs/DEPLOY.md.
@@ -51,11 +52,11 @@ model {
   }
 
   engineer = actor 'Engineer (DevOps)' {
-    description 'Builds and ships images by hand, and runs the scale-check stand before shipping. The template has NO CI by design: all checks live in git hooks (the submodules check their own code; the meta-repo hook checks the LikeC4 model and that the links and command names in the agent docs of all three repos still resolve, and scans the staged diff for secrets), and every deploy is an explicit command from docs/DEPLOY.md.'
+    description 'Builds and ships images by hand, and runs the scale-check stand before shipping. The template has NO CI by design: all checks live in git hooks (the submodules check their own code; the meta-repo hook checks the LikeC4 model and that the links and command names in the agent docs of every repo still resolve, and scans the staged diff for secrets), and every deploy is an explicit command from docs/DEPLOY.md.'
   }
 
   lstack = system 'LiteStack' {
-    description 'The product that comes out of the template: frontend, backend and their data. The meta-repo only glues the two submodules together and holds the shared contracts (ENV-CONTRACT, DEPLOY).'
+    description 'The product that comes out of the template: frontend, backend and their data. The meta-repo only glues the submodules together and holds the shared contracts (ENV-CONTRACT, DEPLOY).'
 
     // The reverse proxy is the only container on this diagram that no template
     // compose file defines: it is Traefik from Dokploy, the host own nginx, or
@@ -76,7 +77,7 @@ model {
     }
 
     api = container 'Backend «liteend»' {
-      description 'GraphQL API: queries via POST /graphql, subscriptions over WebSocket (graphql-transport-ws protocol), file upload via POST /upload. A WebSocket is budgeted like HTTP: it must authenticate in connection_init (anonymous sockets are closed), it is pinged and reaped when silent, it closes when its bearer token expires, it holds at most 10 subscriptions, and every operation sent over it is charged to the same per-address rate budget as an HTTP request (backend ADR-0004). It is also the only thing that can hand out a download link for a private file, by signing one on the spot. Runs in several identical copies and writes nothing to its own disk — an uploaded file goes straight to the object storage, so the next request may safely land on any other copy. TWO health endpoints, on purpose: /livez means "the process is running" and touches no database (the container HEALTHCHECK uses it, and a failed one gets the container restarted — a probe that pinged the database would restart the whole fleet the moment the database blinked), while /readyz means "I can take traffic right now" and does ping Postgres and Redis (the proxy uses it to route around a copy that lost a dependency). Both probes, like all API endpoints, propagate the X-Request-Id header for trace correlation. There is NO route that serves files back: downloads go to the storage directly. On startup every copy applies its goose migrations under a Postgres advisory lock — a database-wide "one at a time" flag — so copies booting together do not race: one migrates, the rest wait and find nothing to do. Migrations are forward only; there is no schema rollback. The container always listens on 4000 and publishes no host port.'
+      description 'GraphQL API: queries via POST /graphql, subscriptions over WebSocket (graphql-transport-ws protocol), file upload via POST /upload. A WebSocket is budgeted like HTTP: it must authenticate in connection_init (anonymous sockets are closed), it is pinged and reaped when silent, it closes when its bearer token expires, it holds at most 10 subscriptions, and every operation sent over it is charged to the same per-address rate budget as an HTTP request (backend ADR-0004). It is also the only thing that can hand out a download link for a private file, by signing one on the spot. Runs in several identical copies and writes nothing to its own disk — an uploaded file goes straight to the object storage, so the next request may safely land on any other copy. TWO health endpoints, on purpose: /livez means "the process is running" and touches no database (the container HEALTHCHECK uses it, and it skips the rate limiter too, which needs Redis; a failed one gets the container restarted — a probe that pinged the database would restart the whole fleet the moment the database blinked), while /readyz means "I can take traffic right now" and does ping Postgres and Redis (the proxy uses it to route around a copy that lost a dependency). Both probes, like all API endpoints, propagate the X-Request-Id header for trace correlation. There is NO route that serves files back: downloads go to the storage directly. On startup every copy applies its goose migrations under a Postgres advisory lock — a database-wide "one at a time" flag — so copies booting together do not race: one migrates, the rest wait and find nothing to do. Migrations are forward only; there is no schema rollback. The container always listens on 4000 and publishes no host port.'
       technology 'Go · gqlgen · sqlc · goose · Asynq · minio-go'
       style {
         multiple true
@@ -124,7 +125,7 @@ model {
     }
 
     cache = container 'Redis' {
-      description 'Shared by every backend copy and doing two jobs: it holds the Asynq background-job queue, and it carries GraphQL subscription events between copies (a Redis pub/sub channel, one per profile). Each copy holds ONE pattern subscription over those channels and fans events out to its own sockets, so Redis connections grow with the number of copies, never with the number of subscribers. The second one is what keeps subscriptions working with N copies: the browser socket is held by one copy while the event may be published by another. Like Postgres — an external service in production, brought up by the backend compose in dev.'
+      description 'Shared by every backend copy. It holds the Asynq background-job queue, a short-lived copy of each active profile and the rate-limit counters, and it carries GraphQL subscription events between copies (a Redis pub/sub channel, one per profile). Each copy holds ONE pattern subscription over those channels and fans events out to its own sockets, so Redis connections grow with the number of copies, never with the number of subscribers. That channel is what keeps subscriptions working with N copies: the browser socket is held by one copy while the event may be published by another. A request waits at most half a second for the cache or a counter, and goes on without them if Redis does not answer. Because of the queue it is a data store, not a cache: production needs it persistent and never evicting (docs/DEPLOY.md). Like Postgres — an external service in production, brought up by the backend compose in dev.'
       technology 'Redis'
     }
 
@@ -149,8 +150,8 @@ model {
     }
 
     web -> api 'sends GraphQL queries' {
-      description 'POST /graphql with an Authorization: Bearer <JWT> header; subscriptions take the same route over WebSocket. The API address (VITE_GRAPHQL_API_URL) is read from the container environment at boot, so pointing the same image at another API is a restart, not a rebuild. The backend CORS_ORIGIN must include the frontend origin, or the browser blocks the requests and WebSocket subscriptions die with 403. Failed responses carry extensions.requestId — the id the backend stamps on every log line of that request; the frontend keeps it and shows it in the error screen, so one id joins both logs.'
-      technology 'HTTPS/JSON + graphql-transport-ws'
+      description 'POST /graphql with an Authorization: Bearer <JWT> header. The backend also serves subscriptions on the same route over WebSocket, but this frontend opens none (backend ADR-0004); a product that adds one wires the client itself, see seam 3 in .agents/CROSS-PROJECT.md. The API address (VITE_GRAPHQL_API_URL) is read from the container environment at boot, so pointing the same image at another API is a restart, not a rebuild. The backend CORS_ORIGIN must include the frontend origin, or the browser blocks the requests (and refuses a WebSocket with 403). Failed responses carry extensions.requestId — the id the backend stamps on every log line of that request; the frontend keeps it and shows it in the error screen, so one id joins both logs.'
+      technology 'HTTPS/JSON'
     }
     api -> db 'reads and writes data' 'SQL through sqlc, against the one shared database. Each copy opens up to DB_POOL_MAX connections, so keep "number of copies × DB_POOL_MAX" below the database connection limit — otherwise the last copy to start cannot connect at all. At startup the embedded goose applies migrations under an advisory lock, forward-only: rolling the image back does NOT roll the schema back (see DEPLOY.md).'
     api -> cache 'queues jobs and publishes events' 'Asynq background jobs live in Redis, so a job queued by one copy may be executed by another. Subscription events go to a Redis pub/sub channel for the same reason — the copy holding the client socket is usually not the copy that published. In dev the queue is watched via the Asynqmon dashboard.'
@@ -161,7 +162,7 @@ model {
   }
 
   logto = system 'Logto (OIDC)' {
-    description 'The external sign-in service. The browser goes through a redirect (OIDC PKCE) and receives a JWT — a signed token the backend uses to identify the user. Verification uses public keys (JWKS). In local development the backend has a mock mode instead.'
+    description 'The external sign-in service. The browser goes through a redirect (OIDC PKCE) and receives a JWT — a signed token the backend uses to identify the user. Verification uses public keys (JWKS). It holds the accounts, so it needs a backup of its own (docs/DEPLOY.md). In local development the backend has a mock mode instead.'
   }
 
   registry = infrastructure 'Container registry' {
@@ -210,8 +211,8 @@ model {
     description 'Where people get woken up. OpenObserve alerts and Dokploy deploy / resource notifications are sent to one chat.'
   }
 
-  otelCollector = infrastructure 'OpenTelemetry Collector (one per product server)' {
-    description 'The only observability software on a product server, deployed by the derived project. Reads every container stdout log straight from Docker (the apps keep writing JSON lines, nothing changes in their code), collects host and container metrics, accepts traces and metrics from the backend over OTLP, and forwards all of it to OpenObserve. Swapping OpenObserve for another backend changes this one exporter address.'
+  otelCollector = infrastructure 'OpenTelemetry Collector (one per server)' {
+    description 'The only observability software on a product server, deployed by the derived project; the observability server runs one too, to report on itself. Reads every container stdout log straight from Docker (the apps keep writing JSON lines, nothing changes in their code), collects host and container metrics, accepts traces and metrics from the backend over OTLP, and forwards all of it to OpenObserve. Swapping OpenObserve for another backend changes this one exporter address.'
     technology 'otel/opentelemetry-collector-contrib'
   }
 
@@ -285,7 +286,7 @@ model {
     technology 'HTTPS'
   }
   lstack.api.docs -> jsdelivr 'downloads the program that draws the reference' {
-    description 'Asked for by exact version and with a checksum (SRI) attached, so a replaced file will not run. Note for whoever opens the browser console here: two blocked-request errors about api.scalar.com show up on every load. That is the rule in ADR-0008 stopping the downloaded program from phoning its own home. Do not "fix" it by widening the rule.'
+    description 'Asked for by exact version and with a checksum (SRI) attached, so a replaced file will not run. Note for whoever opens the browser console here: a blocked-request error about api.scalar.com may show up. That is the rule in ADR-0008 stopping the downloaded program from phoning its own home. Do not "fix" it by widening the rule.'
     technology 'HTTPS'
   }
 
@@ -315,7 +316,7 @@ model {
 
   engineer -> buildsrv 'builds the images'
   buildsrv -> registry 'pushes the images' 'docker push <IMAGE_REGISTRY>liteend|litefront:<IMAGE_TAG>; for a private registry — docker login first. The frontend image carries no environment inside it any more, so the very same tag can be promoted from staging to production without a rebuild.'
-  engineer -> stand 'runs the scale check before shipping' 'Brings the stand up by hand and runs scripts/scale-check.sh. Never in a git hook: starting four containers is far too slow for a commit. Its compose file and Caddyfile syntax are checked by hand too (npm run scale:validate).'
+  engineer -> stand 'runs the scale check before shipping' 'Brings the stand up by hand and runs scripts/scale-check.sh. Never in a git hook: starting nine containers is far too slow for a commit. Its compose file and Caddyfile syntax are checked by hand too (npm run scale:validate).'
   engineer -> runsrv 'ships the release'
   runsrv -> registry 'pulls the images' 'docker compose -f docker-compose.prod.yml pull. Both prod composes have no build: on purpose: a failed pull fails the deploy instead of silently rebuilding whatever sits on the host.'
 }
@@ -349,7 +350,7 @@ views {
     user -> lstack.proxy 'Step 1: the browser opens the site over HTTPS'
     lstack.proxy -> lstack.web 'Step 2: the proxy passes the request to the NEXT frontend copy in turn, choosing only among the copies whose /health.txt still answers; that copy renders the page — any of them can, they hold no state'
     user -> logto 'Step 3: sign-in — the browser goes to Logto (OIDC PKCE) and returns with tokens'
-    user -> lstack.proxy 'Step 4: the browser sends POST /graphql with a Bearer JWT; subscriptions take the same path over WebSocket'
+    user -> lstack.proxy 'Step 4: the browser sends POST /graphql with a Bearer JWT'
     lstack.proxy -> lstack.api 'Step 5: the proxy hands it to the next backend copy that answers /readyz (requests and probes propagate X-Request-Id) — that probe pings Postgres and Redis, so a copy which lost a dependency is skipped instead of being restarted'
     lstack.api -> logto 'Step 6: that copy verifies the token signature against the public keys (JWKS)'
     lstack.api -> lstack.db 'Step 7: runs SQL through sqlc against the shared database — which is why it does not matter which copy answered'
@@ -399,7 +400,7 @@ views {
     lstack.api.devHome -> engineer 'Step 2: a page of links comes back — the sandbox, the reference, the readiness check and the four dashboards. The dashboard addresses were built when the app started, from the configured ports'
     engineer -> lstack.api.docs 'Step 3: clicks the reference. The page that arrives is nearly empty'
     lstack.api.docs -> jsdelivr 'Step 4: the browser downloads the program that draws the reference — by exact version, with a checksum. A file that does not match the checksum is refused and the page stays blank'
-    lstack.api.docs -> lstack.api.openapi 'Step 5: that program fetches /openapi.yaml from our own server and draws the endpoints it finds there. Two blocked-request errors for api.scalar.com appear in the console: the rule from ADR-0008 stopping the program from calling its own home'
+    lstack.api.docs -> lstack.api.openapi 'Step 5: that program fetches /openapi.yaml from our own server and draws the endpoints it finds there. A blocked-request error for api.scalar.com in the console is the rule from ADR-0008 stopping the program from calling its own home'
     engineer -> dash.adminProxy 'Step 6: back on /dev, clicks pgweb — which is a link to 127.0.0.1:5100, the one door in front of all four dashboards. Another login, a separate one'
     dash.adminProxy -> dash.pgweb 'Step 7: the door passes the request to pgweb, the only thing that publishes no port of its own'
     dash.pgweb -> lstack.db 'Step 8: pgweb reads the LOCAL Postgres started by the same compose file, and the developer sees the rows. Nothing in these eight steps exists in production except the pages themselves, which sit there behind that first password'

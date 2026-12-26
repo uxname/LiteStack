@@ -139,16 +139,28 @@ off — it is not GDPR-compliant.
 ## 5. The collector — one on every product server
 
 Everything a product server knows reaches OpenObserve through one OpenTelemetry
-Collector. Deploy it on **each product server** as a Dokploy Compose service.
+Collector. Deploy it on **each product server** as a Dokploy Compose service, and on the
+observability server itself: its disk filling up is what would silence every alert, and
+this is how you hear of it in time. If that whole server dies, nothing on it can tell
+you, so point one free external uptime check at `https://o2.example.com`.
+
+The collector runs as root, reads the host's disk and holds the Docker socket (`:ro` on a
+socket does not limit what can be asked of Docker). Whoever takes it over has the server,
+so publish none of its ports and keep its image current.
 
 **5.1. Let Docker put the service name on each log line.** Container log files do not
 carry the container's name. In `/etc/docker/daemon.json` on the product server:
 
 ```json
-{ "log-opts": { "labels-regex": "^com\\.docker\\.(compose\\.service|swarm\\.service\\.name)$" } }
+{ "log-opts": { "max-size": "50m", "max-file": "5",
+                "labels-regex": "^com\\.docker\\.(compose\\.service|swarm\\.service\\.name)$" } }
 ```
 
-Restart Docker. Only containers created afterwards get the label — redeploy the apps.
+The first two are not about labels: without them Docker keeps container logs without any
+size limit, and a Dokploy Application does not get the limits of
+`docker-compose.prod.yml`.
+
+Restart Docker. Only containers created afterwards get the options — redeploy the apps.
 
 **5.2. `config.yaml`:**
 
@@ -214,7 +226,7 @@ service:
 ```yaml
 services:
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.164.0
+    image: otel/opentelemetry-collector-contrib:0.164.0@sha256:340c9ca6a36617084c6661bdc4f0fe92b7cda5a805d61673ec8db375fddc522b
     user: "0"            # Docker's log directories and socket are root-only
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
     environment:
@@ -234,10 +246,11 @@ volumes:
   otel-state:
 ```
 
-`O2_AUTH` is `echo -n 'email:password' | base64` for an OpenObserve user or service
+`O2_AUTH` is `printf %s 'email:password' | base64 -w0` (`-w0`: a wrapped value is cut at
+the first line) for an OpenObserve user or service
 account of that organization. Keep it in Dokploy's environment, never in a repo.
 
-**Check:** run `docker run --rm -v ./config.yaml:/c.yaml otel/opentelemetry-collector-contrib:0.164.0 validate --config=/c.yaml`
+**Check:** run `docker run --rm -e HOST_NAME=check -e O2_AUTH=check -v ./config.yaml:/c.yaml:ro -v /:/hostfs:ro otel/opentelemetry-collector-contrib:0.164.0@sha256:340c9ca6a36617084c6661bdc4f0fe92b7cda5a805d61673ec8db375fddc522b validate --config=/c.yaml`
 before the first deploy. After it, OpenObserve → Logs → stream `docker` shows lines
 from the app containers with `service_name` filled (dots in field names become
 underscores), and Metrics shows `system_*` and `container_*` series.
@@ -246,7 +259,8 @@ underscores), and Metrics shows `system_*` and `container_*` series.
 
 All alerts are defined in OpenObserve, plus Dokploy's own deploy notices. Backend and
 SSR errors need no GlitchTip alert: each one is also an `ERROR` log line, which alerts
-below. **Browser errors are the exception** — they never reach a server log. For an
+below. That includes a page that crashes on the frontend server while the answer is
+still 200, because React leaves the rest to the browser: the line is the only server sign. **Browser errors are the exception** — they never reach a server log. For an
 instant notice of those, turn on a GlitchTip project alert on the frontend project
 (Project settings → Project Alerts, by email; needs SMTP from step 3). Without it,
 browser errors are seen at triage time, not as they happen.

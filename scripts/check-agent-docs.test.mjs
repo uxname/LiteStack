@@ -27,33 +27,40 @@ const tree = (agents, claude) => ({
   "AGENTS.md": agents,
   "CLAUDE.md": claude,
   "back/Taskfile.yml": "version: '3'\ntasks:\n  test:cov:\n    cmds: [go test]\nvars:\n  notatask: x\n",
+  "front/my file (1).md": "",
   "front/package.json": JSON.stringify({ scripts: { check: "biome" } }),
   "front/.agents/GUIDE.md": "Back to [root](../../AGENTS.md).",
+  "front/AGENTS.md": "[q](my%20file%20(1).md)\n\n```md\n[example](./nowhere.md)\n```\n",
+  "protokit/skill/SKILL.md": "See [setup](references/setup.md).",
+  "protokit/skill/references/setup.md": "Run `npm run check`.",
   // A Taskfile under node_modules must not count as defining tasks.
   "node_modules/x/Taskfile.yml": "tasks:\n  ghost:\n",
 });
 
 test("a tree whose references all resolve passes", () => {
   const r = run(tree(
-    "See [guide](./front/.agents/GUIDE.md#top), [site](https://x.dev), `task test:cov`, `npm run check`.",
+    "See [guide](./front/.agents/GUIDE.md#top), [titled](./CLAUDE.md \"title\"), [site](https://x.dev), `task -l`, `task test:cov`, `npm run check`.",
     "@AGENTS.md\n",
   ));
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /checked 3 agent docs/);
+  assert.match(r.stdout, /checked 6 agent docs/);
 });
 
 test("one breakage of each kind is reported, and nothing else", () => {
-  const r = run(tree(
-    "See [guide](./front/.agents/GUIDES.md), `task test:coverage`, `npm run checks`, `task ghost`, `task notatask`.",
+  const r = run({ ...tree(
+    "See [guide](./front/.agents/GUIDES.md), [t](./gone.md \"title\"), [s](<./my file.md#a>), `task test:coverage`, `npm run checks`, `task ghost`, `task notatask`.",
     "@AGENTS-old.md\n",
-  ));
+  ), "protokit/skill/SKILL.md": "See [setup](references/set-up.md)." });
   assert.equal(r.status, 1);
   assert.deepEqual(r.stdout.trim().split("\n").slice(1), [
     "AGENTS.md: broken link -> ./front/.agents/GUIDES.md",
+    "AGENTS.md: broken link -> ./gone.md",
+    "AGENTS.md: broken link -> ./my file.md",
     "AGENTS.md: unknown task -> task test:coverage",
     "AGENTS.md: unknown task -> task ghost",
     "AGENTS.md: unknown task -> task notatask",
     "AGENTS.md: unknown npm script -> npm run checks",
     "CLAUDE.md: broken import -> @AGENTS-old.md",
+    "protokit/skill/SKILL.md: broken link -> references/set-up.md",
   ]);
 });

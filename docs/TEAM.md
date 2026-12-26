@@ -6,7 +6,8 @@ covers the team process layered on top.
 
 ## Repo model: one shared meta per product (recommended)
 
-A derived product is **three repos** owned by the team: meta + backend + frontend (submodules).
+A derived product is a **meta-repo and its submodules**, all owned by the team: backend,
+frontend and, until you remove it, the prototype.
 
 - **One shared meta-repo per product** — everyone clones the same meta. This is the default.
   Do **not** have each developer fork their own meta; the submodule pointers are shared state
@@ -35,20 +36,21 @@ change simply is not there. The meta **`/commit`** skill does this ordering for 
 
 ## Quality gates (no CI)
 
-There is **no CI service** — LiteStack is a template and forks may run on any host (GitLab,
-Gitea, Drone, …), so the entire quality guarantee lives in lefthook git hooks. In the two
+There is **no CI service** — the repos may live on any host (GitLab,
+Gitea, Drone, …), so the entire quality guarantee lives in lefthook git hooks. In the
 submodules, fast checks run on `pre-commit` and the slow, full gate on `pre-push` (the last
 line before code leaves the machine); the meta-repo has a small `pre-commit` of its own for
 the artefacts it owns.
 
 | Repo | pre-commit | pre-push |
 |---|---|---|
-| **backend** (Go) | `task check` (codegen-freshness, tidy, lint, arch, deadcode, secrets) | `task test:cov` (unit + integration via testcontainers + coverage floors; needs Docker), `task vuln` (govulncheck — the only gate that needs the network) |
-| **frontend** (npm) | `npm run verify:commit` (`check` + gitleaks `secrets`) | `npm run verify:push` (`verify:commit` + gitleaks over history + `test:cov` + Playwright E2E + Storybook build) |
-| **meta** (npm) | `npm run likec4:validate` (the architecture model, [ADR-0003](./adr/0003-living-likec4-model.md)), `node scripts/check-agent-docs.mjs` (links and command names in the agent docs of all three repos, [ADR-0010](./adr/0010-agent-docs-are-checked-mechanically.md)) and `npm run secrets` (gitleaks on the staged diff, skipped if not installed) | — (nothing slow to run) |
-| **protokit** (npm), while the product keeps it | `npm run check` in `prototype/` | `npm run test:e2e` in `prototype/` |
+| **backend** (Go) | `task check` (codegen-freshness, tidy, compose files, lint, arch, deadcode, secrets on the staged diff; **no tests**) | `task test:cov` (unit + integration via testcontainers + coverage floors; needs Docker), `task secrets:history` (gitleaks over history), `task vuln` (govulncheck — the only gate that needs the network) |
+| **frontend** (npm) | `npm run verify:commit` (`check` + gitleaks `secrets`) | `npm run verify:push` (`verify:commit` + gitleaks over history + `test:cov` + Playwright E2E + Storybook build + `stories:check`) |
+| **meta** (npm) | `npm run likec4:validate` (the architecture model, [ADR-0003](./adr/0003-living-likec4-model.md)), `node scripts/check-agent-docs.mjs` (links and command names in the agent docs of every repo, [ADR-0010](./adr/0010-agent-docs-are-checked-mechanically.md)), `npm run secrets` (gitleaks on the staged diff) and, when a script in `scripts/` changes, its own test | — (nothing slow to run) |
+| **protokit** (npm), while the product keeps it | `npm run check` in `prototype/`, `docker compose config` when a Docker file changes, gitleaks on the staged diff | `npm run test:e2e` in `prototype/`, gitleaks over history |
 
-The stand's config is checked by hand, not on commit: `npm run scale:validate`.
+Without gitleaks installed every secrets scan is skipped with a message; `scripts/doctor.sh`
+warns about it. The stand's config is checked by hand, not on commit: `npm run scale:validate`.
 
 Hooks are thin — they just call those npm/task scripts, so you can run the exact same gate by
 hand. `--no-verify` skips them and nothing else will catch it, so don't. Frontend E2E tests are
@@ -67,9 +69,10 @@ only the file its task needs instead of one long document.
 
 Skills are reserved for **genuinely cross-project orchestration** and live in
 `.claude/skills/`, which both tools read from the meta root: `full-stack-feature`,
-`commit`, `retro`, `new-project`. The submodules ship none — a one-sided workflow belongs
-in that submodule's `.agents/` file, so there is exactly one place per topic and nothing
-to keep in sync.
+`commit`, `retro`, `new-project`. `backend/` and `frontend/` ship none — a one-sided
+workflow belongs in that submodule's `.agents/` file, so there is exactly one place per
+topic and nothing to keep in sync. The prototype's skill, `protokit/skill/SKILL.md`, is
+read as a file: protokit is also used on its own, and a copy here would go stale.
 
 Consequences for contributors:
 - Adding guidance? Put it in the right `.agents/*.md` and, if a new topic, add one row to

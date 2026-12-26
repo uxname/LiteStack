@@ -6,20 +6,22 @@ description: Order a feature that needs changes in both backend/ and frontend/ �
 The user wants a feature touching **both** sides. This skill only decides the order; the
 work itself follows each sub-project's own `AGENTS.md` and the `.agents/*.md` it routes to.
 
-Why backend first, and the full ordering rule: [`.agents/CROSS-PROJECT.md`](../../../.agents/CROSS-PROJECT.md)
+Why the backend comes before the frontend: [`.agents/CROSS-PROJECT.md`](../../../.agents/CROSS-PROJECT.md)
 → "The four seams", seam 1.
 
 ## The order
 
-1. **Prototype**, while `protokit/` exists: the screen and the path with the `protokit`
-   skill. Skip it when the product has removed the prototype.
-2. **Backend.** `cd backend`, read `backend/AGENTS.md`, do the work, `task check` green.
-   Schema change → edit `internal/graph/schema.graphqls` → `task gen` → resolver.
-3. **Bring it up** so the schema is live: `task start:dev` (Docker db+redis+object store,
-   migrations at startup, GraphQL on `localhost:4000/graphql`).
+1. **Prototype**, while `protokit/` exists: the screen and the path. Read `protokit/AGENTS.md`,
+   then `protokit/skill/SKILL.md` — those files, not an installed `protokit` skill.
+2. **Backend.** `cd backend`, read `backend/AGENTS.md`, do the work until it is done as that
+   file defines. Schema change → edit `internal/graph/schema.graphqls` → `task gen` →
+   resolver → `git add` the generated files (the gate compares them with the index).
+3. **Bring it up** so the schema is live: `task start:dev` in the background — it keeps
+   running. Ready when `http://localhost:4000/readyz` answers 200.
 4. **Sync the contract** only if the schema changed: `cd ../frontend && npm run gen`.
    A failure here almost always means the backend is not up.
 5. **Frontend.** Read `frontend/AGENTS.md`, follow its routing table, build the UI from
-   `@generated/*`, `npm run check` green.
+   `@generated/*`, done as that file defines. A change to a shared component goes into both
+   copies while the prototype exists: `frontend/src/shared/ui` and `protokit/prototype/src/ui`.
 6. **Commit** with the meta **`/commit`** skill — submodules first, then the pointers.
 

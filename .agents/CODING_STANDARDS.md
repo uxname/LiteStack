@@ -1,4 +1,4 @@
-# Coding standards — what holds in all three repos
+# Coding standards — what holds in every repo
 
 How anything that lands in a repo is written. Each sub-project's `AGENTS.md` and
 `.agents/*.md` refine these for its stack, and win on conflict inside that sub-project.

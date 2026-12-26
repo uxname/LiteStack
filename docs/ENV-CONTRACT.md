@@ -37,6 +37,12 @@ setup** — every part of the stack works without a single `.env` file
 | `task db:migrate`, `npm run gen` | real environment, `.env` as a fallback |
 | `scripts/doctor.sh` | exported variable first, then that side's `.env`; **never** `.env.example`, because a green check against a file nothing reads describes a configuration nothing runs with |
 
+Beyond what the frontend and the backend must agree on, the backend's own variables
+(`DATABASE_*`, `REDIS_*`, `LOG_LEVEL`, the rest of `S3_*`) are documented in
+`backend/.env.example`. `docker-compose.prod.yml` refuses to render without
+`DATABASE_HOST`, `DATABASE_PASSWORD`, `REDIS_HOST`, `ADMIN_PASSWORD`, `CORS_ORIGIN` and the
+`OIDC_*` and `S3_*` values that have no default.
+
 Two consequences worth knowing:
 
 - **`PORT` is the one variable name both sides use**, so one shell cannot hold both
@@ -89,8 +95,8 @@ of the deployment. The full walkthrough is in [DEPLOY.md](./DEPLOY.md#running-mo
 | Variable | Side | Rule |
 |---|---|---|
 | `DB_POOL_MAX` (default 10) | backend | Pool size of **one** copy, so replicas multiply it against the Postgres `max_connections` limit. Sizing rule and failure mode: [`backend/.agents/OPERATIONS.md`](../backend/.agents/OPERATIONS.md). |
-| `TRUSTED_PROXY_HOPS` (default 1) | backend | How many reverse proxies actually sit in front of the app — it decides which address the rate limiter keys on, and both a too-high and a too-low value break it. Why, and how to check: [`backend/.agents/OPERATIONS.md`](../backend/.agents/OPERATIONS.md). |
-| `S3_ENDPOINT` / `S3_PUBLIC_BASE_URL` | backend | Two different addresses of the same storage: the first as the **app** sees it from inside the network, the second as the **browser** resolves it from outside, bucket name included. A file's URL is the second value plus `/` plus the object key. |
+| `TRUSTED_PROXY_HOPS` (default 1) | backend | How many reverse proxies actually sit in front of the app — it decides which address the rate limiter keys on, and both a too-high and a too-low value break it. Why: [`backend/.agents/OPERATIONS.md`](../backend/.agents/OPERATIONS.md); how to check: [`backend/.agents/PROXY.md`](../backend/.agents/PROXY.md). |
+| `S3_ENDPOINT` / `S3_PUBLIC_BASE_URL` | backend | Two different addresses of the same storage: the first as the **app** sees it from inside the network, the second as the **browser** resolves it from outside. A file's URL is the second value plus `/` plus the object key. |
 | `S3_BUCKET` (default `uploads`) | backend | The bucket uploads go into, and it constrains `S3_PUBLIC_BASE_URL`. In `private` mode that value must be **exactly** `<public S3 API address>/<bucket>` — not merely end in it: only the host is used to sign links, so a deeper prefix like `https://example.com/files/uploads` would be dropped from every signed link, and the backend refuses to boot rather than hand out addresses nobody can open. In `public` mode the base addresses the bucket by host instead and carries no path. `scripts/doctor.sh` checks the pair in both modes. |
 | `FILE_VISIBILITY` (default `private`) | backend | Who may read an uploaded file. **`private`** — nobody without a link signed by the API; the bucket stays closed to anonymous readers and `S3_PUBLIC_BASE_URL` must be `<public S3 API address>/<bucket>`. **`public`** — the bucket is world-readable, links never expire, and `S3_PUBLIC_BASE_URL` is whatever address serves the bucket (for the dev Garage, its web endpoint on 3902, addressed by host). Changing it is not only an app restart: the storage init step opens or closes the bucket to match, so bring the stack up again. |
 | `FILE_LINK_TTL_MINUTES` (default 60) | backend | How long a signed link stays valid, in minutes (private mode only; 1…10080, the S3 signature limit). The link is a bearer token for that one file, so shorter is safer — but it has to outlive the page showing the file, or the user gets a broken image and nothing is logged on our side. An hour covers a cached page, a long lazily-loaded list and an idle tab; the rule for server-rendered pages is in [backend ADR-0003](../backend/docs/adr/0003-files-are-private-and-served-through-signed-links.md). |
@@ -109,7 +115,9 @@ The two `.env.example` defaults intentionally **diverge**, so the must-match pai
 hold once you pick a mode:
 
 - **Backend (liteend-go) ships `OIDC_MOCK_ENABLED=true`** — local dev bypasses OIDC entirely
-  (hardcoded user with ADMIN+USER roles; mock header `x-mock-sub: <id>`). In mock mode the
+  (hardcoded user with ADMIN+USER roles; the header `x-mock-sub: <id>` picks another profile
+  **only if it already exists**, otherwise you silently stay the hardcoded admin —
+  how to create one: `backend/README.md`, "How you log in"). In mock mode the
   backend's `OIDC_ISSUER`/`OIDC_AUDIENCE` are unused, so `doctor.sh`'s OIDC checks against the
   frontend will report a mismatch you can ignore. Mock mode is accepted only with
   `NODE_ENV=development` or `test` — any other value stops the boot, and `NODE_ENV` itself must be
@@ -123,4 +131,6 @@ hold once you pick a mode:
 To run **real OIDC** end-to-end: set backend `OIDC_MOCK_ENABLED=false` and make the backend's
 `OIDC_ISSUER`/`OIDC_JWKS_URI`/`OIDC_AUDIENCE` match the frontend's
 `VITE_OIDC_AUTHORITY`/`VITE_OIDC_API_RESOURCE` (the pairs above) — point both at the same Logto
-tenant + API resource. For a real project, register your own tenant and swap all of them.
+tenant + API resource. For a real project, register your own tenant and swap all of them:
+running, separating and backing it up is step 3 of
+[DEPLOY.md → Dokploy](./DEPLOY.md#production--recommended-path-dokploy).

@@ -3,6 +3,12 @@
 - **Date:** 2026-11-01
 - **Status:** accepted
 
+Note (2026-12-26): the `overrides` of `frontend/` changed. `glob` is 15, which `rimraf`
+asks for. New: `domutils` 4 (dev-only, under `svgo`: GHSA-42h4-gpjh-8xhf) and
+`@steiger/toolkit` → the project's own `vitest`, because it allows only vitest 1–3 and a
+rebuilt lock file otherwise gains a second, vulnerable one. A sweep also moves the Scalar
+bundle pinned in `backend/internal/devtools/devtools.go`; `deps-report.mjs` prints it.
+
 ## Context
 
 `renovate.json` sat in the meta-repo, `backend/` and `frontend/` (ADR-0007 says

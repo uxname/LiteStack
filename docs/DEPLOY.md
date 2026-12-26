@@ -68,8 +68,8 @@ key and the bucket — so there is no manual step after `up`.
 
 For code work prefer hot-reload: `task start:dev` (brings up Postgres, Redis and the
 Garage object store in Docker via `docker compose up -d db redis garage garage-init`,
-then runs the server locally with wgo). First clone: `task setup` does the same plus
-codegen and migrations. `POST /upload` works out of the box.
+then runs the server locally with wgo). First clone: `task setup` starts the same services
+and runs codegen; the app applies the migrations itself when it starts. `POST /upload` works out of the box.
 
 **Frontend** (`frontend/`):
 
@@ -172,7 +172,7 @@ the request untouched appends nothing, and the app then reads whatever the calle
 
 Per-proxy settings, how to count the hops, a one-request check
 against a live deployment, the 5-second budget a proxy health probe must clear, and the
-`X-Real-IP` limit: [`backend/.agents/OPERATIONS.md`](../backend/.agents/OPERATIONS.md).
+`X-Real-IP` limit: [`backend/.agents/PROXY.md`](../backend/.agents/PROXY.md).
 
 ### The next limits: one database, one Redis, vertical growth
 
@@ -189,7 +189,8 @@ for you. Everything the copies share stays single:
   behind subscriptions all live in it. It is single by design: a rate limit
   counted in two places is not a rate limit, and a queue split in two loses the
   ordering that makes it a queue. Grow it vertically; cluster mode is a change to
-  make deliberately, not a flag to flip.
+  make deliberately, not a flag to flip. Because the queue is in it, it is **a data
+  store, not a cache**: see step 1 below for its settings.
 - **Object storage is the exception** — it is already an external service that
   scales on its own, which is exactly why uploads never touch a copy's disk.
 
@@ -206,6 +207,12 @@ Traefik, and your containers. Recommended shape:
    a **Redis** service in your Dokploy project, and configure an **S3
    destination** plus a backup schedule on the Postgres service. Do not run
    production databases from the app compose.
+   > 🔒 **queue** — Redis holds the background jobs, so set it up as a database:
+   > `appendonly yes`, `maxmemory-policy noeviction` and a persistent volume. The
+   > stock image saves only every few minutes to an hour, so a crash there loses the jobs
+   > queued since, and an eviction policy meant for caches deletes them without a
+   > crash. Neither leaves an error anywhere. Check:
+   > `redis-cli CONFIG GET appendonly maxmemory-policy`.
    > 🔒 **secrets** — generate the database and Redis passwords here and let
    > Dokploy hold them. They never belong in a `.env` inside the repo, in a
    > compose file, or in a chat message; `npm run secrets` (gitleaks) is what
@@ -222,6 +229,8 @@ Traefik, and your containers. Recommended shape:
    ([garage-webui](https://github.com/khairul169/garage-webui)) belongs next to that
    Garage, not in this compose: turn on `[admin]` there with a real `admin_token`, keep
    port 3903 unpublished, and serve the UI through the same authenticated reverse proxy.
+   Mind that the project is archived and gets no more security fixes, while it holds the
+   admin token: start it when you need it, or use the `garage` CLI instead.
    > 🔒 **files** — decide `FILE_VISIBILITY` deliberately, now. Leave it
    > `private` unless the files genuinely are public; then the bucket must refuse
    > anonymous reads (that is the default state of every managed bucket — do not
@@ -231,7 +240,18 @@ Traefik, and your containers. Recommended shape:
    > 🔒 **bucket backup** — the Postgres backup does not cover the bucket. Turn
    > on your provider's versioning or replication, or a scheduled copy to another
    > bucket. The app keeps no second copy of a file, so a deleted object is gone.
-3. **Backend as a Dokploy Application.** Either build type *Dockerfile* pointed
+3. **Identity server.** Sign-in, and with it every account, lives in an external OIDC
+   server (the template is written against [Logto](https://logto.io)): either its cloud or
+   one you run as its own Dokploy service with its own PostgreSQL. One tenant per
+   environment, never the shared public tenant of `frontend/.env.example`: that is a
+   development sandbox. Register the API resource (→ `OIDC_AUDIENCE`) and the SPA
+   (→ `VITE_OIDC_CLIENT_ID`, with this environment's `/callback`).
+   > 🔒 **accounts backup** — if you run it yourself, back up its database and its signing
+   > keys and secrets like the app's own database, and restore them once. A profile is
+   > found by the account id the identity server issued (`profiles.oidc_sub`). Lose that
+   > server and people who register again get new ids: everybody sees an empty profile
+   > and the old data has no owner, even though the app's own backup is fine.
+4. **Backend as a Dokploy Application.** Either build type *Dockerfile* pointed
    at the backend repo (Dokploy builds `backend/Dockerfile` on deploy), or
    provider *Docker image* pulling a prebuilt `liteend` image from your registry
    (see the registry flow below). Set the runtime env in Dokploy:
@@ -241,6 +261,10 @@ Traefik, and your containers. Recommended shape:
    `ADMIN_PASSWORD` (the Basic Auth of the dev pages, which ship in production —
    the app refuses to boot on the `admin` default). Attach a domain;
    Traefik terminates TLS.
+   An Application does not read `docker-compose.prod.yml`, so set its limits here
+   too: memory (512 MB) and CPU (1.5) under resources, and the **stop grace period** at
+   30 seconds: the app drains requests for up to 15 s and jobs for up to 8 s, and Docker's
+   default kills it after 10.
    > 🔒 **sign-in** — `OIDC_MOCK_ENABLED` must be absent or `false`: the app
    > refuses it unless `NODE_ENV` is `development` or `test`, and refuses any
    > `NODE_ENV` other than `development`, `test` or `production` (run staging as
@@ -255,19 +279,20 @@ Traefik, and your containers. Recommended shape:
    > too low and everyone behind the proxy shares one. `DB_POOL_MAX` × replicas
    > must stay under the database's `max_connections`. Both checks are in
    > *Running more than one copy* above.
-4. **Frontend as a Dokploy Application.** Build type *Dockerfile* on the frontend
+5. **Frontend as a Dokploy Application.** Build type *Dockerfile* on the frontend
    repo, or provider *Docker image* for a prebuilt `litefront` tag — the same tag
    works for every environment. Set that environment's public values as runtime
    variables: `VITE_OIDC_AUTHORITY`, `VITE_OIDC_CLIENT_ID`,
    `VITE_OIDC_REDIRECT_URI`, `VITE_OIDC_SCOPE` and `VITE_GRAPHQL_API_URL` are
    required; `VITE_OIDC_API_RESOURCE`, `VITE_BASE_URL`, `VITE_SENTRY_DSN`,
    `VITE_APP_VERSION` and `VITE_APP_ENV` are optional. Miss a required one and the server refuses to
-   start, naming it in the log.
+   start, naming it in the log. Set memory and CPU limits here too, as in the frontend's
+   `docker-compose.prod.yml`.
    > 🔒 **environment** — these values are what tells one environment from
    > another, and an image cannot. A staging frontend pointed at the production
    > API looks perfectly healthy while writing real users. Read the deployed
    > values back in Dokploy after the first deploy, not the ones you meant to set.
-5. **Env + security checklist:** every must-match pair lives in
+6. **Env + security checklist:** every must-match pair lives in
    [ENV-CONTRACT.md](./ENV-CONTRACT.md). Run through it before the first deploy,
    together with the 🔒 checks above — they are listed once here so nothing
    depends on reading the steps in order:
@@ -278,7 +303,9 @@ Traefik, and your containers. Recommended shape:
    | **admin** | `ADMIN_USER` / `ADMIN_PASSWORD` set to your own values (the dev pages `/playground`, `/dev`, `/docs`, `/openapi.yaml` ship in production) |
    | **files** | `FILE_VISIBILITY` chosen on purpose; in `private` an unsigned request for a real object answers 403/404 from outside |
    | **secrets** | Every password and key lives in the deployment platform, not in the repo; `npm run secrets` is clean |
-   | **bucket backup** | Postgres backup scheduled *and* restored once (step 1); the bucket has versioning, replication or a scheduled copy (step 2) |
+   | **bucket backup** | Postgres backup scheduled *and* restored once (step 1); the bucket has versioning, replication or a scheduled copy (step 2); copies are on another machine |
+   | **accounts** | The identity server is your own, separate per environment, and its database and keys are backed up *and* restored once (step 3) |
+   | **queue** | Redis answers `appendonly yes` and `maxmemory-policy noeviction`, and its data is on a persistent volume (step 1) |
    | **limits** | `TRUSTED_PROXY_HOPS` matches the real chain; replicas × `DB_POOL_MAX` < `max_connections` |
    | **environment** | `CORS_ORIGIN`, `VITE_GRAPHQL_API_URL` and the database host read back from the running deployment are this environment's |
 
@@ -292,12 +319,12 @@ registry? `docker login` on the BUILD host before pushing and on the RUN host
 before pulling (pulling public images needs no login).
 
 ```bash
-# Backend — produces <IMAGE_REGISTRY>liteend:<IMAGE_TAG>
+# Backend — produces <IMAGE_REGISTRY>liteend:<IMAGE_TAG> (<name>-api in a renamed product)
 cd backend
 IMAGE_REGISTRY=ghcr.io/acme/ IMAGE_TAG=v1.2.0 task docker:build
 IMAGE_REGISTRY=ghcr.io/acme/ IMAGE_TAG=v1.2.0 task docker:push
 
-# Frontend — produces <IMAGE_REGISTRY>litefront:<IMAGE_TAG>
+# Frontend — produces <IMAGE_REGISTRY>litefront:<IMAGE_TAG> (<name>-web in a renamed product)
 cd frontend
 IMAGE_REGISTRY=ghcr.io/acme/ IMAGE_TAG=v1.2.0 npm run docker:build
 IMAGE_REGISTRY=ghcr.io/acme/ IMAGE_TAG=v1.2.0 npm run docker:push
@@ -339,7 +366,22 @@ up -d` (frontend).
   `IMAGE_TAG=v1.1.0 docker compose -f docker-compose.prod.yml pull &&
   IMAGE_TAG=v1.1.0 docker compose -f docker-compose.prod.yml up -d`.
   Backend caveat: migrations are forward-only (embedded goose has no down
-  path), so rolling the image back does NOT roll the schema back.
+  path), so rolling the image back does NOT roll the schema back. A release whose
+  migrations only *add* can be rolled back freely. One that renames or drops something
+  cannot: the old version fails on every query that names the old column while `/readyz`
+  stays green. The rule that avoids it (add now, drop in the next release) is in
+  [`backend/.agents/ARCHITECTURE.md`](../backend/.agents/ARCHITECTURE.md) → "A migration".
+- **Take a database backup right before a release that carries a migration.** If it has to
+  be undone after all, there are two ways back: a new migration that repairs it, which
+  keeps everything written since, or that backup, which loses it
+  ([Restoring the database](#restoring-the-database)).
+- **`up -d` recreates the containers**, so plain compose has a gap of a few seconds; a
+  rolling update needs an orchestrator (Dokploy's Swarm mode).
+- **A long migration runs separately.** The port opens only after the migrations, and the
+  image's `HEALTHCHECK` waits ten minutes for it. An orchestrator restarts a container
+  that takes longer, the database rolls the unfinished migration back, and it starts
+  over. Run such a one by hand first (`task db:migrate` against the production
+  `DATABASE_*`), then deploy.
 - **Point every environment at its own database.** Outside production an empty
   backend `CORS_ORIGIN` allows every origin, so a stack wired to the wrong
   database looks completely healthy while recording real users into it. The
@@ -371,6 +413,8 @@ owns TLS and the public ports; the app containers publish nothing.
    Mind name resolution: a service name from a *neighboring* compose
    project (e.g. `db`) only resolves if both projects share a network — otherwise
    use the host's address.
+   Redis and the identity server need the same care as in steps 1 and 3 of the Dokploy
+   path above.
 3. **Frontend:** `frontend/docker-compose.prod.yml` runs this environment's
    variables against any `litefront` tag. To run the source in this checkout
    instead, `frontend/docker-compose.yml` has `pull_policy: build` and rebuilds
@@ -384,7 +428,9 @@ owns TLS and the public ports; the app containers publish nothing.
    service `app`, so on one shared network `app` resolves to *both* sides at
    once and a proxy asking for `app:4000` can be handed the frontend container.
    Each file therefore adds a per-side network alias (`liteend` / `litefront`);
-   the service's own `app` alias stays, it is simply ambiguous. `scale/` shows
+   the service's own `app` alias stays, it is simply ambiguous. In a product renamed by
+   `scripts/rename-project.sh --name <name>` the two names, of the images as well as the
+   aliases, are `<name>-api` and `<name>-web`. `scale/` shows
    the same shape with its own per-copy names (`backend-a`, `frontend-a`, …).
 
 `scale/` in this repo is a working example of exactly this shape — two copies of
@@ -410,9 +456,9 @@ Two addresses configure it, and they are almost never the same value:
 
 - `S3_ENDPOINT` — the storage as **the app** sees it, from inside the network.
 - `S3_PUBLIC_BASE_URL` — the prefix of the link **the browser** follows from
-  outside. It **includes the bucket name** as the browser sees it. A file's
-  address is this value plus `/` plus the object key, and that address is what
-  the backend stores and signs links for.
+  outside. A file's address is this value plus `/` plus the object key, and that
+  address is what the backend stores and signs links for. Whether it ends in the bucket
+  name depends on the mode below.
 
 Plus `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET` (default `uploads`)
 and `S3_USE_SSL` (`true` only when `S3_ENDPOINT` is https).
@@ -431,7 +477,9 @@ and `S3_USE_SSL` (`true` only when `S3_ENDPOINT` is https).
 - **`public`** — the bucket is world-readable and links never expire. Right for
   files that genuinely are public (an avatar on a public profile), wrong for
   anything a user would expect to be private: the URL is unguessable, and
-  unguessable is not access-controlled.
+  unguessable is not access-controlled. `S3_PUBLIC_BASE_URL` is then whatever address
+  serves the bucket: with Garage's web endpoint the **host** names the bucket and the
+  path stays empty, and a bucket name there makes every link dead.
 
 Changing the mode is two steps: the variable changes what the app hands out, and
 `docker compose up -d` re-runs the storage init that opens or closes the bucket.
@@ -512,20 +560,131 @@ there.) `npm run docker:build` passes no args, so its images report minified sta
 
 ## Backups
 
-The database is one `pg_dump` away — schedule it with cron:
+Three things hold data people cannot get back: the app's database, the bucket, and the
+identity server's database with its keys. Before you go live, decide two numbers and
+write them down here for your product: how much data you may lose (it sets how often you
+back up) and how long you may be down (it sets how well you must have practised).
+
+- **A copy on the same server is not a backup.** Send it to another machine or an S3
+  bucket at another provider.
+- **Keep the settings too.** If all secrets live only in Dokploy, they die with it: back
+  up Dokploy itself (it has a backup of its own web server) or keep a copy of every variable in
+  a password manager.
+
+Dokploy's Postgres backups do the first by themselves (step 1). Without Dokploy, put this
+in a file and let cron run **the file**: in a crontab line `%` means a line break, so a
+`$(date +%F)` written there breaks the command, and cron does not have your `DATABASE_*`
+either.
 
 ```bash
-# Backup (custom format, self-compressing). PGPASSWORD + discrete flags, not a
-# postgres:// URI: a password with #, @, / or spaces breaks the URI form.
+#!/bin/sh
+# /opt/backup/db.sh, run daily: 15 3 * * * /opt/backup/db.sh || echo "backup FAILED"
+set -eu
+umask 077                              # the dump is personal data: readable by its owner only
+set -a; . /opt/backup/env; set +a      # DATABASE_*, see below
+mkdir -p /var/backups/app
+out="/var/backups/app/backup-$(date +%F).dump"
+# PGPASSWORD + discrete flags, not a postgres:// URI: a password with #, @, / or
+# spaces breaks the URI form. Custom format compresses itself.
 PGPASSWORD="$DATABASE_PASSWORD" pg_dump \
   -h "$DATABASE_HOST" -p "$DATABASE_PORT" -U "$DATABASE_USER" -d "$DATABASE_NAME" \
-  -F c -f "backup-$(date +%F).dump"
-
-# Restore
-PGPASSWORD="$DATABASE_PASSWORD" pg_restore --clean --if-exists --exit-on-error \
-  -h "$DATABASE_HOST" -p "$DATABASE_PORT" -U "$DATABASE_USER" -d "$DATABASE_NAME" \
-  backup-2026-08-13.dump
+  -F c -f "$out.part"
+mv "$out.part" "$out"                  # a half-written dump never looks finished
+# Off this machine; replace with your own target.
+rsync -a "$out" backup@other-host:app/
+find /var/backups/app -name 'backup-*.dump' -mtime +14 -delete
 ```
+
+`/opt/backup/env` is read by the shell, so put **every value in single quotes**; without
+them a `$`, a `#` or a space in a password changes it or stops the script. (A single quote
+inside a value is written `'\''`.) Then `chmod 600 /opt/backup/env`.
+
+```sh
+DATABASE_HOST='db.internal'
+DATABASE_PORT='5432'
+DATABASE_USER='postgres'
+DATABASE_PASSWORD='p#s$w d'
+DATABASE_NAME='postgres'
+```
+
+### Restoring the database
+
+Everything written after the backup is lost. The steps go in this order, in one shell; if a
+command fails, stop there and do not go on to the next step.
+
+**1. Stop every copy of the backend** and leave it stopped until step 6. A running copy
+writes into a half-restored database. Without Dokploy, in `backend/` (in Dokploy, press
+*Stop* on the Application):
+
+```bash
+docker compose -f docker-compose.prod.yml stop
+```
+
+**2. Choose the backup and prove that it can be read**, before anything is deleted:
+
+```bash
+umask 077
+set -a; . /opt/backup/env; set +a
+export PGHOST="$DATABASE_HOST" PGPORT="$DATABASE_PORT" PGUSER="$DATABASE_USER" \
+  PGPASSWORD="$DATABASE_PASSWORD" PGDATABASE="$DATABASE_NAME"
+good=/var/backups/app/backup-2026-08-13.dump      # <- the one you want back
+pg_restore -f /dev/null "$good" && echo "backup is readable"
+```
+
+**3. Save the broken state.** It is the way back from a mistake in the next steps, and it
+holds what was written since the backup:
+
+```bash
+broken="/var/backups/app/broken-$(date +%F-%H%M%S).dump"
+pg_dump -F c -f "$broken" && pg_restore -f /dev/null "$broken" && ls -l "$broken"
+```
+
+**4. Empty the database.** Go on only if step 3 listed the file. Without this step the
+restore fails or leaves the new release's tables behind: `pg_restore --clean` removes only
+what the backup knows about.
+
+```bash
+psql -v ON_ERROR_STOP=1 -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public'
+```
+
+**5. Restore**, all or nothing, and look at the result: the migration version and the
+number of users.
+
+```bash
+pg_restore --single-transaction --exit-on-error -d "$PGDATABASE" "$good" && echo "restored"
+psql -c 'SELECT (SELECT max(version_id) FROM goose_db_version) AS version, (SELECT count(*) FROM profiles) AS users'
+```
+
+If it failed, the database is empty: repeat this step. To return to where you were instead,
+also after a restore that worked, run steps 4 and 5 with `"$broken"` in place of `"$good"`
+and start the newer version in step 6.
+
+**6. Start the version that made the backup**, not the one you are undoing: that one would
+run its migration again. At least five minutes must have passed since step 1, so that no
+profile cached in Redis outlives the restore.
+
+```bash
+IMAGE_TAG=v1.1.0 docker compose -f docker-compose.prod.yml up -d --wait
+```
+
+**7. Check:** `/readyz` answers 200, an existing user can sign in and sees their profile,
+and one uploaded image opens. Keep the `broken-…` file until you are sure; the script above
+never deletes it.
+
+Whatever tool you restore with, a Dokploy button included, steps 1, 3 and 4 come first. On a
+new, empty server skip steps 1, 3 and 4.
+
+### When the whole server is gone
+
+Bring things back in this order: the identity server
+(its database and keys), Postgres, the bucket, an empty Redis (queued jobs and caches are
+lost), the backend, the frontend. Then sign in as an existing user and open one uploaded
+image: that one check crosses all of them. If the bucket is older than the database, some
+links point at missing files; if it is newer, some files are unreferenced, which is
+harmless. Rehearse it once before you need it.
+
+How to delete one person's data, backups included:
+[`backend/.agents/OPERATIONS.md`](../backend/.agents/OPERATIONS.md) → "Personal data".
 
 Migrations run themselves when the backend starts, under a Postgres advisory
 lock, so several copies booting at once against an empty database queue up

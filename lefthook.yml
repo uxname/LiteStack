@@ -33,7 +33,7 @@ pre-commit:
       run: node --test scripts/check-agent-docs.test.mjs
 
     rename-selftest:
-      # rename-project.sh picks its files by pattern; this runs it on clones of both
+      # rename-project.sh picks its files by pattern; this runs it on clones of the
       # submodules and fails when a backend file keeps the template module path.
       glob: "scripts/rename-project*"
       run: node --test scripts/rename-project.test.mjs

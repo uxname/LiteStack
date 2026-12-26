@@ -4,7 +4,7 @@
 // (docs/adr/0010-agent-docs-are-checked-mechanically.md).
 //
 // Scans AGENTS.md, CLAUDE.md, .agents/*.md and .claude/skills/*/SKILL.md in the meta-repo
-// and both submodules (they are plain folders under the root) for:
+// and the submodules (they are plain folders under the root), and the prototype's skill, for:
 //   - relative Markdown links [text](path) to a file or folder that does not exist;
 //   - `@path` imports in CLAUDE.md that do not exist;
 //   - `task <name>` with no such task in any Taskfile.yml;
@@ -13,7 +13,7 @@
 // Deliberate limits, see the ADR: existence only, never meaning ("`task lint` runs the
 // tests" passes while `lint` exists); names are matched against the union of every
 // Taskfile and package.json, because the root AGENTS.md says `npm run check` and means
-// the frontend's; anchors are not checked; files outside the four globs are not read.
+// the frontend's; anchors are not checked; files outside the globs below are not read.
 //
 // Usage: node scripts/check-agent-docs.mjs [root]   (root defaults to the meta-repo)
 //
@@ -32,6 +32,7 @@ const docs = glob([
   "**/CLAUDE.md",
   "**/.agents/*.md",
   "**/.claude/skills/*/SKILL.md",
+  "protokit/skill/**/*.md",
 ]);
 
 // Task names are the two-space-indented keys of the top-level `tasks:` block — a YAML
@@ -59,20 +60,24 @@ const scripts = new Set(
 
 const findings = [];
 for (const doc of docs) {
-  const text = read(doc);
+  const text = read(doc).replace(/^[ \t]*(```+|~~~+)[\s\S]*?^[ \t]*\1/gm, ""); // examples, not references
   const exists = (target) => existsSync(join(root, dirname(doc), target));
-  for (const [, target] of text.matchAll(/\[[^\]]*\]\(([^)\s#]+)(?:#[^)]*)?\)/g)) {
-    if (!/^[a-z]+:/.test(target) && !exists(target)) findings.push(`${doc}: broken link -> ${target}`);
+  // [text](path), [text](path#anchor), [text](path "title") and [text](<path with spaces>).
+  for (const [, angled, plain] of text.matchAll(
+    /\[[^\]]*\]\((?:<([^>#]*)(?:#[^>]*)?>|((?:[^()\s#<]|\([^()\s]*\))+)(?:#[^)\s]*)?)(?:\s+["'][^)]*)?\)/g,
+  )) {
+    const target = angled ?? decodeURI(plain);
+    if (target && !/^[a-z]+:/.test(target) && !exists(target)) findings.push(`${doc}: broken link -> ${target}`);
   }
   if (doc.endsWith("CLAUDE.md")) {
     for (const [, target] of text.matchAll(/^@(\S+)/gm)) {
       if (!exists(target)) findings.push(`${doc}: broken import -> @${target}`);
     }
   }
-  for (const name of new Set([...text.matchAll(/`task ([\w:.-]+)/g)].map((m) => m[1]))) {
+  for (const name of new Set([...text.matchAll(/`task (\w[\w:.-]*)/g)].map((m) => m[1]))) {
     if (!tasks.has(name)) findings.push(`${doc}: unknown task -> task ${name}`);
   }
-  for (const name of new Set([...text.matchAll(/`npm run ([\w:.-]+)/g)].map((m) => m[1]))) {
+  for (const name of new Set([...text.matchAll(/`npm run (\w[\w:.-]*)/g)].map((m) => m[1]))) {
     if (!scripts.has(name)) findings.push(`${doc}: unknown npm script -> npm run ${name}`);
   }
 }

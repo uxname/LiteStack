@@ -2,7 +2,7 @@
 
 To start a real product (switching to DERIVED mode), use the **`new-project` skill** —
 it drives the whole flow on top of the tested `scripts/*.sh` backbone: scaffold →
-repoint → rename → install → wire env → verify → first commit.
+repoint → rename → install → wire env → drop the template-only text → first commit.
 
 The mechanical core, if you do it by hand:
 
@@ -26,19 +26,34 @@ The mechanical core, if you do it by hand:
    scripts/rename-project.sh --name <name> --display "<Brand>" --repo-owner <owner>
    ```
    Always run `--dry-run` first and read it. After renaming, run both projects' gates
-   **including the E2E suite**: three test files assert brand strings (two unit, one
-   E2E), so a partial rename shows up as failing tests — one only in `verify:push`.
+   **including the E2E suite**: a home-page test asserts the brand, and it runs only in
+   `verify:push`.
 5. **Install and wire env:** `scripts/setup.sh` — it copies each submodule's
    `.env.example` → `.env` (keeping existing ones) and runs `scripts/doctor.sh`; fill in
    the values until doctor passes — see [../docs/ENV-CONTRACT.md](../docs/ENV-CONTRACT.md).
-6. From here every commit and push targets **your** repos (see
+   Then `npm run lint:fix` in `frontend/` and `protokit/prototype/`: a long name pushes a
+   line over Biome's width and the first commit's gate would fail.
+6. **Drop the template-only text**, so agents work on your product and not on a
+   boilerplate:
+   - `AGENTS.md`: the product's name in the title, and one sentence on what it is and does in
+     place of "LiteStack is a full-stack boilerplate"; delete the "Derive" row.
+   - `README.md`: the same for the title and TL;DR; delete "Two ways to use it" and
+     "Deriving a new project".
+   - `docs/TEAM.md`: delete "Creating the product", the paragraph "Forking is only for the
+     templates", and `new-project` from the skill list.
+   - Last, once step 5 is green: delete `.claude/skills/new-project/` and this file.
+
+   Done when `node scripts/check-agent-docs.mjs` exits 0 and
+   `git grep -nE 'DERIVE\.md|new-project'` finds nothing outside `docs/adr/`.
+7. From here every commit and push targets **your** repos (see
    [OPERATING-MODE.md](./OPERATING-MODE.md)).
 
 ## What the rename covers, and what it can't
 
-It renames the machine identity (frontend package name and lock, docker network, the
-theme `localStorage` key in all three places), every frontend file carrying the brand
-word — the list is searched, not kept by hand — the prototype's brand
+It renames the machine identity: the frontend package name and lock, the theme
+`localStorage` key, and the Docker names — `<name>-api` for the backend's image, network
+and proxy alias, `<name>-web` for the frontend's, because both sides share one registry,
+tag and proxy network. Then every frontend file carrying the brand word, the prototype's brand
 (`protokit/prototype`, while it exists), and, with `--repo-owner`, the demo repo
 references and the backend Go module path across `go.mod`, every backend `*.go` and
 `*.yml`, and the `Dockerfile` (its `-ldflags -X` stamps the version and build time).

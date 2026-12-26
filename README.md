@@ -29,7 +29,7 @@ LiteStack/
 ├── backend/         # submodule → liteend-go (Go · chi · gqlgen · sqlc · goose)
 ├── frontend/        # submodule → litefront (Vite · React 19 · URQL)
 ├── protokit/        # submodule → protokit: the prototype on a simulated server (removable)
-└── .claude/skills/  # the four cross-project skills
+└── .claude/skills/  # the cross-project skills
 ```
 
 ## What you need
@@ -41,8 +41,10 @@ LiteStack/
 | Go | 1.27.5 — `backend/go.mod` pins it (1.27.3 carries three `net/http` findings); the coverage floors are measured with it | `go version` |
 | Task | any (on Arch the binary is `go-task`) | `task --version` |
 | Node | 26.15.1 — the patch after the December 2026 security release (26.15.0); `devEngines` refuses older | `node -v` |
+| gitleaks | any; optional, but without it every hook skips its secrets scan | `gitleaks version` |
 
-`scripts/setup.sh` checks all five and names everything missing in one message.
+`scripts/setup.sh` checks the first five and names everything missing in one message;
+`scripts/doctor.sh`, its last step, warns when gitleaks is missing.
 
 ## Getting started
 
@@ -82,7 +84,7 @@ It worked when both answer: `http://localhost:3000` — the frontend page;
 |---|---|
 | [`AGENTS.md`](./AGENTS.md) | entry point for agents: the meta model, the every-task rules, routing into `.agents/` |
 | [`docs/TEAM.md`](./docs/TEAM.md) | how work gets done here |
-| [`docs/ENV-CONTRACT.md`](./docs/ENV-CONTRACT.md) | every variable, and which values must agree across the two sides |
+| [`docs/ENV-CONTRACT.md`](./docs/ENV-CONTRACT.md) | which values must agree across the two sides (all the variables: each side's `.env.example`) |
 | [`docs/DEPLOY.md`](./docs/DEPLOY.md) | the deploy runbook |
 | [`docs/adr/`](./docs/adr/) | the decisions this project already made, and why |
 | [`lefthook.yml`](./lefthook.yml) | the meta-repo's gates: what runs on pre-commit is explained in the file itself |

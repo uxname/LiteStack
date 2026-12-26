@@ -5,8 +5,8 @@
 # what is wrong: toolchain check (git, docker >= 27.4, go, task, node >= 26.15.1) ->
 # submodules -> an .env per side (`cp -n`, never overwrites) -> scripts/doctor.sh on the
 # env -> `task setup` in backend -> `npm ci` in frontend -> `npm ci` at the meta
-# root -> scripts/doctor.sh again, whole, to prove the installs left a git hook in all
-# three repos. Then it prints the two commands left for a human to type.
+# root -> scripts/doctor.sh again, whole, to prove the installs left a git hook in every
+# repo. Then it prints the two commands left for a human to type.
 #
 # Usage: scripts/setup.sh [--no-install]     --no-install: skip the three installs
 #
@@ -74,6 +74,9 @@ if [[ "$DO_INSTALL" == 1 ]]; then
   ( cd frontend && npx paraglide-js compile --project ./project.inlang --outdir ./src/generated/paraglide )
   step "Meta root: npm ci"
   npm ci
+  # `task setup` installs the backend hooks only with a global lefthook; the meta's own
+  # binary does it on any machine.
+  ( cd backend && ../node_modules/.bin/lefthook install )
   # The prototype is optional (docs/adr/0011): a product that removed it skips this.
   # Its hooks come from the meta's lefthook binary, so this runs after the npm ci above.
   if [[ -d protokit/prototype ]]; then
@@ -81,8 +84,8 @@ if [[ "$DO_INSTALL" == 1 ]]; then
     ( cd protokit/prototype && npm ci )
     ( cd protokit && ../node_modules/.bin/lefthook install )
   fi
-  # `task setup` only warns when lefthook is missing, so a clone can come out of the
-  # installs with no hook — and with no CI, no gate (docs/adr/0001).
+  # With no CI, a clone that came out of the installs without a hook has no gate
+  # (docs/adr/0001).
   step "Final check: env contract + git hooks"
   scripts/doctor.sh
 else

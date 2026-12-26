@@ -257,14 +257,17 @@ echo
 #    previous one just released, so two sequential `docker run`s are one client
 #    wearing two hats.
 #
-#    The requests go to /livez through the load-balanced entry: no auth, no body,
-#    and answered by BOTH copies in turn — which is also why exhausting the
-#    bucket proves the limiter is shared (it lives in Redis) rather than per-copy.
+#    The requests are a one-field GraphQL query through the load-balanced entry (the
+#    probes are not rate-limited): no body, and answered by BOTH copies in turn —
+#    which is also why exhausting the bucket proves the limiter is shared (it lives
+#    in Redis) rather than per-copy.
 # ---------------------------------------------------------------------------
 echo "2. Rate limits key on the address Caddy vouches for"
 BURST=20
 DRAIN=110 # 10 over the 100/minute limit, so the last few must be refused
 FORGED=203.0.113.7
+# &n=[1-N] is curl's own range: one request per number.
+QUERY='http://caddy:8080/graphql?query=%7B__typename%7D&n='
 
 start_client() { # start_client <name>
   docker rm -f "$1" >/dev/null 2>&1 || true
@@ -283,12 +286,12 @@ else
   # forged burst has to follow the drain with no process start-up in between.
   # Together they take well under a second.
   docker exec scale-check-client-1 sh -c "
-    curl -s -o /dev/null -w '%{http_code}\n' 'http://caddy:8080/livez?[1-$DRAIN]'
+    curl -s -o /dev/null -w '%{http_code}\n' '${QUERY}[1-$DRAIN]'
     echo forged
-    curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: $FORGED' 'http://caddy:8080/livez?[1-$BURST]'
+    curl -s -o /dev/null -w '%{http_code}\n' -H 'X-Forwarded-For: $FORGED' '${QUERY}[1-$BURST]'
   " >"$WORK/client1.txt" 2>>"$WORK/docker.err" || true
   docker exec scale-check-client-2 sh -c \
-    "curl -s -o /dev/null -w '%{http_code}\n' 'http://caddy:8080/livez?[1-$BURST]'" \
+    "curl -s -o /dev/null -w '%{http_code}\n' '${QUERY}[1-$BURST]'" \
     >"$WORK/client2.txt" 2>>"$WORK/docker.err" || true
 
   drained="$(sed -n "1,${DRAIN}p" "$WORK/client1.txt" | grep -c '^429$' || true)"

@@ -20,7 +20,7 @@ The canonical boilerplate upstreams are `uxname/liteend-go`, `uxname/litefront` 
 ## TEMPLATE mode — improving the boilerplate itself
 
 You are evolving the LiteStack / LiteEnd / LiteFront templates, and a change may
-touch all three repos:
+touch any of the repos:
 
 1. Change code inside `backend/`, `frontend/` and/or `protokit/` → commit **and push** in
    each submodule to its canonical upstream (needs write access there).
@@ -44,7 +44,7 @@ product no longer needs it — keeping it in line with the product costs more th
 returns — remove it in one meta commit:
 
 ```bash
-git submodule deinit -f protokit && git rm protokit && git commit -m "Remove the prototype"
+git submodule deinit -f protokit && git rm protokit && git commit -m "chore(protokit): remove the prototype"
 ```
 
 Nothing else changes: the scripts skip a missing prototype, and the meta's instructions

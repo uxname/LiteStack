@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # doctor.sh — verify the backend ↔ frontend env contract (docs/ENV-CONTRACT.md), and
-# that the git hooks — the only gate, there is no CI — are installed in all three repos.
+# that the git hooks — the only gate, there is no CI — are installed in every repo.
 #
 # Reads each value the way the apps do: exported environment first, then that side's
 # .env when it exists — a .env is OPTIONAL, and both routes are checked with the same
@@ -161,6 +161,12 @@ else
   oidc "OIDC_ISSUER ($BE_ISS) != VITE_OIDC_AUTHORITY ($FE_AUTH)"
 fi
 
+# 2b. Production must not sign people in on the development tenant.
+FE_AUTH_DEV="$(fileval "$ROOT/frontend/.env.example" VITE_OIDC_AUTHORITY)"
+if [[ "$BE_ENV" == production && -n "$FE_AUTH_DEV" ]] && [[ "$FE_AUTH" == "$FE_AUTH_DEV" || "$BE_ISS" == "$FE_AUTH_DEV" ]]; then
+  warn "NODE_ENV=production signs people in on the development tenant of frontend/.env.example ($FE_AUTH_DEV) — your users' accounts would live there: run your own (docs/DEPLOY.md, \"Identity server\")"
+fi
+
 # 3. CORS includes frontend origin
 if [[ -n "$FE_BASE" && ",$BE_CORS," == *",$FE_BASE,"* ]]; then
   pass "CORS_ORIGIN includes frontend origin ($FE_BASE)"
@@ -304,12 +310,15 @@ if [[ "$HOOKS" == 1 ]]; then
   echo
   echo "Git hooks"
   hook_check .        "npm install at the meta root"
-  hook_check backend  "lefthook install in backend/ (part of task setup)"
+  hook_check backend  "scripts/setup.sh (or, after npm install at the meta root: cd backend && ../node_modules/.bin/lefthook install)"
   hook_check frontend "npm install in frontend/"
   # The prototype is a submodule only until a product removes it (docs/adr/0011).
   if git -C "$ROOT" config -f .gitmodules --get submodule.protokit.path >/dev/null; then
     hook_check protokit "scripts/setup.sh (it installs the prototype's hooks)"
   fi
+  # Every hook skips its secrets scan without gitleaks (docs/adr/0001: no hard requirement).
+  command -v gitleaks >/dev/null 2>&1 ||
+    warn "gitleaks not installed — no hook here scans for secrets; install it (README.md, \"What you need\")"
 fi
 
 echo

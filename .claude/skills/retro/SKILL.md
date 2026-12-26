@@ -1,6 +1,6 @@
 ---
 name: retro
-description: Write a session retrospective to docs/retro/ — what went wrong, its root cause, and the check or rule that stops it happening again. Use at the end of a session where a command failed, work was redone or an assumption proved wrong, or when the user asks for a retro or lessons learned.
+description: Write a session retrospective to docs/retro/ — what went wrong, its root cause, and the check or rule that stops it happening again. Use at the end of a session where work was redone or an assumption proved wrong, or when the user asks for a retro or lessons learned.
 ---
 
 A retro exists for **prevention**: the next agent reads `docs/retro/` before touching code
@@ -10,9 +10,14 @@ lesson. A written **rule** covers what no tool can see.
 
 ## Step 1: List what went wrong
 
+First detect the operating mode
+([`.agents/OPERATING-MODE.md`](../../../.agents/OPERATING-MODE.md)): in TEMPLATE mode
+`docs/retro/` stays empty on purpose ([README](../../../docs/retro/README.md)), so skip
+Step 3 — each lesson goes straight into its check or its owning doc.
+
 Mine the session for mistakes, dead ends and wrong assumptions:
 
-- commands and tests that failed (quote the error);
+- commands and tests that failed for a reason you did not expect (quote the error);
 - wrong files edited, paths that did not exist, the wrong submodule touched;
 - a convention misread (wrong Biome quote style, `lint` run instead of `npm run check`,
   `--no-verify`);
@@ -37,7 +42,7 @@ means the session was clean: tell the user so and stop — a retro without a pro
 
 Done when every problem carries one label and a concretely named prevention.
 
-## Step 3: Write the file
+## Step 3: Write the file (DERIVED mode)
 
 Pick `area`: `backend`, `frontend`, `meta`, or `cross` (both submodules or the seam
 between them). Take the date from `date +%F`. Filename:
@@ -62,12 +67,8 @@ Done when every problem has its root cause and its rule.
 
 ## Step 4: Hand off
 
-Tell the user the path, then the proposed checks and rule moves, most severe first. Build
-a check once the user agrees to it — it is a code change with its own gate and its own
-commit.
+Tell the user the path (DERIVED mode), then the proposed checks and rule moves, most
+severe first. Build a check once the user agrees to it — it is a code change with its own
+gate and its own commit.
 
-The commit depends on the operating mode ([`.agents/OPERATING-MODE.md`](../../../.agents/OPERATING-MODE.md)):
-
-- **DERIVED** — the `/commit` skill stages `docs/retro/` with the rest of the session.
-- **TEMPLATE** — `docs/retro/` stays empty on purpose ([README](../../../docs/retro/README.md)):
-  carry each lesson into its check or its owning doc, then delete the file before staging.
+The `/commit` skill stages `docs/retro/` with the rest of the session.

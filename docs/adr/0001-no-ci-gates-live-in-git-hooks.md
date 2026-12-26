@@ -3,6 +3,9 @@
 - **Date:** 2026-09-04
 - **Status:** accepted
 
+Note (2026-12-26): `task check` does not run the tests; they run on push (`task test:cov`).
+What each hook runs today is the table in [TEAM.md](../TEAM.md).
+
 ## Context
 
 LiteStack is a boilerplate maintained by a single author and cloned into private derived

@@ -3,7 +3,7 @@
 // Run: node --test scripts/deps-report.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compare, floorStatus, newerTags, parseTag, parseVersion } from "./deps-report.mjs";
+import { compare, floorStatus, lineListed, newerTags, parseTag, parseVersion, verdict } from "./deps-report.mjs";
 
 test("parseVersion reads the number out of every spelling the report meets", () => {
   assert.deepEqual(parseVersion("v26.15.1"), [26, 15, 1]);
@@ -39,4 +39,16 @@ test("floorStatus is behind only for a newer SECURITY release", () => {
   assert.deepEqual(floorStatus([26, 12, 1], releases), { behindSecurity: true, newestSecurity: [26, 15, 0], latest: [26, 15, 1] });
   assert.deepEqual(floorStatus([26, 15, 0], releases), { behindSecurity: false, newestSecurity: null, latest: [26, 15, 1] });
   assert.deepEqual(floorStatus([26, 15, 1], releases), { behindSecurity: false, newestSecurity: null, latest: null });
+});
+
+test("verdict never calls a report clean when a check did not run", () => {
+  assert.equal(verdict(0, 0), "Nothing needs action.");
+  assert.match(verdict(0, 2), /^Incomplete: 2/);
+  assert.match(verdict(1, 2), /^Needs action: 1\nIncomplete: 2/);
+  assert.match(verdict(0, 0, 1), /^Nothing needs action\.\nLook up by hand: 1/);
+});
+
+test("lineListed is false for a Go line go.dev no longer lists", () => {
+  assert.equal(lineListed([1, 27, 5], [[1, 28, 0], [1, 27, 6]]), true);
+  assert.equal(lineListed([1, 24, 0], [[1, 28, 0], [1, 27, 6]]), false);
 });
