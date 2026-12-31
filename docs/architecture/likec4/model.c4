@@ -166,7 +166,7 @@ model {
   }
 
   registry = infrastructure 'Container registry' {
-    description 'Docker image storage: a Docker Hub namespace, ghcr.io, or your own self-hosted server. The name comes from IMAGE_REGISTRY (with a trailing slash), the tag from IMAGE_TAG (defaults to latest). One tag now names the code and nothing else — the same frontend tag is meant to run in every environment.'
+    description 'Docker image storage: a Docker Hub namespace, ghcr.io, or your own self-hosted server. The name comes from IMAGE_REGISTRY (with a trailing slash), the tag from IMAGE_TAG (required by the production compose files; local builds default to latest). One tag now names the code and nothing else — the same frontend tag is meant to run in every environment.'
   }
 
   buildsrv = infrastructure 'Build server' {
