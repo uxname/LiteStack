@@ -386,6 +386,9 @@ up -d` (frontend).
   cannot: the old version fails on every query that names the old column while `/readyz`
   stays green. The rule that avoids it (add now, drop in the next release) is in
   [`backend/.agents/ARCHITECTURE.md`](../backend/.agents/ARCHITECTURE.md) → "A migration".
+  Under Dokploy the same step is redeploying the Application with the previous image tag.
+  The frontend's `VITE_APP_VERSION` is a separate variable from the image tag: set it back
+  too, or errors in the error tracker are filed under the release you rolled back from.
 - **Take a database backup right before a release that carries a migration.** If it has to
   be undone after all, there are two ways back: a new migration that repairs it, which
   keeps everything written since, or that backup, which loses it
@@ -616,6 +619,8 @@ either.
 ```bash
 #!/bin/sh
 # /opt/backup/db.sh, run daily: 15 3 * * * /opt/backup/db.sh || echo "backup FAILED"
+# The "|| echo" only helps when cron can send mail. For a silent failure, set
+# HEARTBEAT_URL (below): a monitor that expects a ping each day alerts when none comes.
 set -eu
 umask 077                              # the dump is personal data: readable by its owner only
 set -a; . /opt/backup/env; set +a      # DATABASE_*, see below
@@ -630,6 +635,8 @@ mv "$out.part" "$out"                  # a half-written dump never looks finishe
 # Off this machine; replace with your own target.
 rsync -a "$out" backup@other-host:app/
 find /var/backups/app -name 'backup-*.dump' -mtime +14 -delete
+# Last line on purpose: the ping only goes out when every step above succeeded.
+[ -z "${HEARTBEAT_URL:-}" ] || curl -fsS -m 10 "$HEARTBEAT_URL" >/dev/null
 ```
 
 `/opt/backup/env` is read by the shell, so put **every value in single quotes**; without
@@ -642,6 +649,7 @@ DATABASE_PORT='5432'
 DATABASE_USER='postgres'
 DATABASE_PASSWORD='p#s$w d'
 DATABASE_NAME='postgres'
+HEARTBEAT_URL=''   # optional: a ping URL from a cron monitor (healthchecks.io or similar)
 ```
 
 ### Restoring the database

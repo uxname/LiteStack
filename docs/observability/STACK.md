@@ -226,7 +226,7 @@ service:
 ```yaml
 services:
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.164.0@sha256:340c9ca6a36617084c6661bdc4f0fe92b7cda5a805d61673ec8db375fddc522b
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
     user: "0"            # Docker's log directories and socket are root-only
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
     environment:
@@ -250,7 +250,7 @@ volumes:
 the first line) for an OpenObserve user or service
 account of that organization. Keep it in Dokploy's environment, never in a repo.
 
-**Check:** run `docker run --rm -e HOST_NAME=check -e O2_AUTH=check -v ./config.yaml:/c.yaml:ro -v /:/hostfs:ro otel/opentelemetry-collector-contrib:0.164.0@sha256:340c9ca6a36617084c6661bdc4f0fe92b7cda5a805d61673ec8db375fddc522b validate --config=/c.yaml`
+**Check:** run `docker run --rm -e HOST_NAME=check -e O2_AUTH=check -v ./config.yaml:/c.yaml:ro -v /:/hostfs:ro otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0 validate --config=/c.yaml`
 before the first deploy. After it, OpenObserve → Logs → stream `docker` shows lines
 from the app containers with `service_name` filled (dots in field names become
 underscores), and Metrics shows `system_*` and `container_*` series.
@@ -288,6 +288,8 @@ Field names follow the apps' log lines (`level`, `msg`, `status`, `service_name`
 | A service went silent | `service_name = '<backend>'` | 15 min, **< 1** |
 | Disk filling up | metrics stream `system_filesystem_utilization`, value > 0.9 | 15 min |
 | Memory exhausted | metrics stream `system_memory_utilization`, state `used`, value > 0.9 | 15 min |
+
+These rules read the logs, so none of them sees a proxy that is down or a `/readyz` that answers 503 without a log line. Point an external uptime probe at `/readyz` (any provider, one check, one alert).
 
 Start with these; add one only when an incident shows a gap. A rule that fires daily
 and is ignored is worse than no rule.

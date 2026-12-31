@@ -58,7 +58,7 @@ signal carries the same four fields:
 
 | Field | Value | Where it is set |
 |---|---|---|
-| `environment` | `production`, `staging`, `development` | Frontend `VITE_APP_ENV`; backend `APP_ENV` ([CONNECT.md](./CONNECT.md)) |
+| `environment` | `production`, `staging`, `development` | Frontend `VITE_APP_ENV`; backend `APP_ENV` (the backend does not read it yet: the steps in [CONNECT.md](./CONNECT.md) add it) |
 | `release` | The image tag, e.g. `1.4.0` | Frontend `VITE_APP_VERSION`; backend `internal/version.AppVersion`, injected at build ([CONNECT.md § 3](./CONNECT.md#3-backend-errors--sentry-go)) |
 | user | The OIDC `sub` claim — the one id every tool can know | Frontend `setUser({ id: sub })` (already wired); backend from `Profile.OidcSub`, also logged as `oidc_sub`. The logs' existing `user_id` is the database id, known only to the backend |
 | `request_id` / `trace_id` | Per request | Backend sets `request_id` today; OTel adds `trace_id` next to it |
