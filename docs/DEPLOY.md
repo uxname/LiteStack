@@ -327,7 +327,7 @@ Traefik, and your containers. Recommended shape:
 ## Registry flow — build on one machine, run on another
 
 Conventions (both sides): `IMAGE_REGISTRY` is a prefix **with a trailing
-slash**, `IMAGE_TAG` defaults to `latest`. Any registry works: GitHub
+slash**, `IMAGE_TAG` defaults to `latest` for local builds only: the production compose files refuse to start without it, so a forgotten tag stops the deploy instead of pulling `latest`. Any registry works: GitHub
 (`ghcr.io/acme/`), a Docker Hub namespace (`docker.io/acme/`), or self-hosted
 (`registry.acme.com:5000/acme/`); empty means Docker Hub top-level. Private
 registry? `docker login` on the BUILD host before pushing and on the RUN host
