@@ -504,6 +504,24 @@ Changing the mode is two steps: the variable changes what the app hands out, and
 Back the bucket up with your storage provider's own tooling; the app never keeps
 a second copy.
 
+**Restoring the bucket.** Practise it once before you need it. Two ways to have
+something to restore from: turn on the provider's object versioning, or copy the bucket
+on a schedule to a bucket at another provider (for example
+`rclone sync <src>:<bucket> <backup>:<bucket>-backup`, run from cron like the database
+dump above). To restore:
+
+1. Stop the backend copies (as in "Restoring the database", step 1), so nothing writes
+   while you copy.
+2. Copy the objects back: `rclone copy <backup>:<bucket>-backup <dst>:<bucket>`, or, with
+   versioning, restore the previous version of each lost object in the provider's console.
+3. Check one file: ask the API for a signed link to a known file (an avatar is the easiest)
+   and open it; a 200 with the right image means the keys and the rows still agree.
+4. Start the backend copies again.
+
+Restore the database and the bucket from the same moment when you can: a row that points
+at a missing object shows as a broken file, and an object with no row is an orphan (see
+the known limit below).
+
 **Known limit: orphaned objects, and nothing collects them.** An upload is two
 steps — write the object to the bucket, then insert the row that points at it —
 and the two cannot be one transaction; object storage has no transaction to join.
