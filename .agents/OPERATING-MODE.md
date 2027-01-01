@@ -64,7 +64,7 @@ Each submodule is a **separate git repository** with its own history and remotes
 - Code changes inside `frontend/` are committed **in the frontend repo**.
 - Prototype changes inside `protokit/` are committed **in the prototype repo**.
 - The meta-repo commits only (a) updated submodule pointers and (b) its own files
-  (`AGENTS.md`, `.agents/`, `README.md`, `docs/`, `scripts/`, `.claude/`).
+  (`AGENTS.md`, `.agents/`, `README.md`, `docs/`, `scripts/`, and the skill symlinks in `.claude/`).
 
 Flow per change: `cd backend` → edit → run its gate → commit (+push) → `cd ..` →
 `git add backend` → commit (+push) the meta-repo. The **`commit` skill** automates

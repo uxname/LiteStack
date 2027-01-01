@@ -71,4 +71,4 @@ Tell the user the path (DERIVED mode), then the proposed checks and rule moves, 
 severe first. Build a check once the user agrees to it — it is a code change with its own
 gate and its own commit.
 
-The `/commit` skill stages `docs/retro/` with the rest of the session.
+The `commit` skill stages `docs/retro/` with the rest of the session.

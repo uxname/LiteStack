@@ -16,12 +16,14 @@ Why the backend comes before the frontend: [`.agents/CROSS-PROJECT.md`](../../..
 2. **Backend.** `cd backend`, read `backend/AGENTS.md`, do the work until it is done as that
    file defines. Schema change → edit `internal/graph/schema.graphqls` → `task gen` →
    resolver → `git add` the generated files (the gate compares them with the index).
-3. **Bring it up** so the schema is live: `task start:dev` in the background — it keeps
-   running. Ready when `http://localhost:4000/readyz` answers 200.
-4. **Sync the contract** only if the schema changed: `cd ../frontend && npm run gen`.
-   A failure here almost always means the backend is not up.
+3. **Sync the contract** only if the schema changed: at the meta root,
+   `node scripts/check-graphql-schema.mjs --write`. No running backend needed; it needs the
+   frontend's dependencies installed. An operation the new schema rejects is reported here.
+4. **Bring the backend up** when you want to try the UI against it: `task start:dev` in
+   `backend/`, in the background — it keeps running. Ready when
+   `http://localhost:4000/readyz` answers 200.
 5. **Frontend.** Read `frontend/AGENTS.md`, follow its routing table, build the UI from
    `@generated/*`, done as that file defines. A change to a shared component goes into both
    copies while the prototype exists: `frontend/src/shared/ui` and `protokit/prototype/src/ui`.
-6. **Commit** with the meta **`/commit`** skill — submodules first, then the pointers.
+6. **Commit** with the meta **`commit`** skill — submodules first, then the pointers.
 

@@ -45,8 +45,8 @@ the artefacts it owns.
 | Repo | pre-commit | pre-push |
 |---|---|---|
 | **backend** (Go) | `task check` (codegen-freshness, tidy, compose files, lint, arch, deadcode, secrets on the staged diff; **no tests**) | `task test:cov` (unit + integration via testcontainers + coverage floors; needs Docker), `task secrets:history` (gitleaks over history), `task vuln` (govulncheck — the only gate that needs the network) |
-| **frontend** (npm) | `npm run verify:commit` (`check` + gitleaks `secrets`) | `npm run verify:push` (`verify:commit` + gitleaks over history + `test:cov` + Playwright E2E + Storybook build + `stories:check`) |
-| **meta** (npm) | `npm run likec4:validate` (the architecture model, [ADR-0003](./adr/0003-living-likec4-model.md)), `node scripts/check-agent-docs.mjs` (links and command names in the agent docs of every repo, [ADR-0010](./adr/0010-agent-docs-are-checked-mechanically.md)), `node scripts/check-graphql-schema.mjs` (the frontend's generated files against the backend's schema, [ADR-0014](./adr/0014-meta-hook-compares-graphql-schema.md)), `npm run secrets` (gitleaks on the staged diff) and, when a script in `scripts/` changes, its own test | — (nothing slow to run) |
+| **frontend** (npm) | `npm run verify:commit` (`check` + gitleaks `secrets`) | `npm run verify:push` (`verify:commit` + gitleaks over history + `test:cov` + Playwright E2E + Storybook build + `stories:check`; the slow parts run side by side) |
+| **meta** (npm) | `npm run likec4:validate` (the architecture model, [ADR-0003](./adr/0003-living-likec4-model.md)), `node scripts/check-agent-docs.mjs` (links, command names and skill symlinks in the agent docs of every repo, [ADR-0010](./adr/0010-agent-docs-are-checked-mechanically.md)), `node scripts/check-graphql-schema.mjs` (the frontend's generated files against the backend's schema, [ADR-0014](./adr/0014-meta-hook-compares-graphql-schema.md)), `npm run secrets` (gitleaks on the staged diff) and, when a script in `scripts/` changes, its own test | — (nothing slow to run) |
 | **protokit** (npm), while the product keeps it | `npm run check` in `prototype/`, `docker compose config` when a Docker file changes, gitleaks on the staged diff | `npm run test:e2e` in `prototype/`, gitleaks over history |
 
 Without gitleaks installed every secrets scan is skipped with a message; `scripts/doctor.sh`
@@ -56,23 +56,53 @@ Hooks are thin — they just call those npm/task scripts, so you can run the exa
 hand. `--no-verify` skips them and nothing else will catch it, so don't. Frontend E2E tests are
 hermetic (mock auth + stubbed GraphQL), so they need no live backend.
 
-## Agent tooling — Claude Code & opencode parity
+## Several agents at once
 
-Both agents are first-class, and the instruction layout is deliberately chosen so neither
-tool has an advantage.
+Two agents in one working tree stage and overwrite each other's files, and two copies of a
+stack on one machine fight over containers, volumes and ports. So each agent gets:
+
+1. **Its own clone** — `git clone --recurse-submodules <url> <dir>`, then `scripts/setup.sh`.
+2. **Its own Compose project name** — export `COMPOSE_PROJECT_NAME`, a different one per
+   clone **and per side** (for example `a2-backend`, `a2-frontend`). The compose files set a
+   fixed `name:`, so without it two clones share containers and database volumes.
+3. **Its own image tag and ports**, set before starting anything. The backend's variables
+   and what moves with them are listed at the top of `backend/.env.example`
+   (`IMAGE_TAG`, the database, Redis, object store and dashboard ports). On top of those:
+   `PROTOTYPE_PORT` and the prototype's `E2E_PORT`, and the frontend's variables, listed in
+   [its QUALITY-GATES.md](../frontend/.agents/QUALITY-GATES.md#several-checkouts-side-by-side).
+4. **Addresses that follow the ports** — every URL that names a changed port (the API URL
+   the frontend calls, the backend's allowed origin, the storage links):
+   [ENV-CONTRACT.md](./ENV-CONTRACT.md) lists the pairs.
+
+Pushes still go one at a time (the `commit` skill).
+
+## Agent tooling — Claude Code, Codex and OpenCode
+
+All three agents are first-class, and the instruction layout is deliberately chosen so none
+has an advantage.
 
 **Instructions, not skills, carry the workflows.** Each project has one entry point —
 `AGENTS.md` — that holds the non-negotiable rules plus a routing table into topic files
 under its own `.agents/` directory (`ARCHITECTURE.md`, `TESTING.md`, `QUALITY-GATES.md`, …).
 Every agent reads plain files, so this works identically everywhere, and an agent loads
-only the file its task needs instead of one long document.
+only the file its task needs instead of one long document. A rule that must always hold
+goes into a git hook, an npm script or a Taskfile, which all three share.
 
-Skills are reserved for **genuinely cross-project orchestration** and live in
-`.claude/skills/`, which both tools read from the meta root: `full-stack-feature`,
-`commit`, `retro`, `new-project`. `backend/` and `frontend/` ship none — a one-sided
-workflow belongs in that submodule's `.agents/` file, so there is exactly one place per
-topic and nothing to keep in sync. The prototype's skill, `protokit/skill/SKILL.md`, is
-read as a file: protokit is also used on its own, and a copy here would go stale.
+Skills are reserved for **genuinely cross-project orchestration**: `full-stack-feature`,
+`commit`, `retro`, `new-project`. The one real copy lives in `.agents/skills/`, which Codex
+and OpenCode read. Claude Code reads only `.claude/skills/`, so each skill has a relative
+symlink there (`.claude/skills/<name>` → `../../.agents/skills/<name>`); the meta
+`pre-commit` fails when one is missing. Every skill also has a row in the root `AGENTS.md`,
+because a tool may list skills by name only.
+
+On Windows, git checks a symlink out as a plain text file unless Developer Mode is on and
+`git config core.symlinks true` is set before the checkout (or the repo is cloned inside
+WSL). Without that Claude Code finds no project skill; Codex and OpenCode are not affected.
+
+`backend/` and `frontend/` ship no skills — a one-sided workflow belongs in that
+submodule's `.agents/` file, so there is exactly one place per topic and nothing to keep in
+sync. The prototype's skill, `protokit/skill/SKILL.md`, is read as a file: protokit is also
+used on its own, and a copy here would go stale.
 
 Consequences for contributors:
 - Adding guidance? Put it in the right `.agents/*.md` and, if a new topic, add one row to

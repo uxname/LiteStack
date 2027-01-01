@@ -55,7 +55,7 @@ pairs. This skill covers only the parts that need a human.
    when `http://localhost:3000` and `http://localhost:4000/readyz` both answer.
 7. **Drop the template-only text**: `.agents/DERIVE.md`, step 6 — this skill deletes itself
    there, so read step 8 and the hand-off below first.
-8. **Commit and push** with the meta **`/commit`** skill. Confirm with the user first — this
+8. **Commit and push** with the meta **`commit`** skill. Confirm with the user first — this
    is the project's first push. Submodules go first, the meta repo last: its commit points at
    submodule commits that must already exist on their remotes.
 

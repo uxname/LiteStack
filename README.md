@@ -22,14 +22,15 @@ LiteStack/
 ├── package.json     # meta tooling: LikeC4 CLI + lefthook, the likec4:*/scale:* scripts
 ├── lefthook.yml     # the meta-repo's own git hook (what it runs is explained in the file)
 ├── .gitmodules      # submodule URLs (template vs derived — .agents/OPERATING-MODE.md)
-├── .agents/         # the cross-project instruction files AGENTS.md routes to
+├── .agents/         # the cross-project instruction files and skills AGENTS.md routes to
 ├── docs/            # TEAM.md, ENV-CONTRACT.md, DEPLOY.md, adr/, retro/, architecture/likec4/
 ├── scripts/         # setup.sh, doctor.sh, scale-check.sh, rename-project.sh, check-agent-docs.mjs, deps-report.mjs
 ├── scale/           # local multi-copy stand: 2+2 copies behind one Caddy
 ├── backend/         # submodule → liteend-go (Go · chi · gqlgen · sqlc · goose)
 ├── frontend/        # submodule → litefront (Vite · React 19 · URQL)
 ├── protokit/        # submodule → protokit: the prototype on a simulated server (removable)
-└── .claude/skills/  # the cross-project skills
+├── .agents/skills/  # the cross-project skills
+└── .claude/skills/  # one symlink per skill, for Claude Code
 ```
 
 ## What you need
@@ -64,7 +65,7 @@ then the same in `frontend/` with `docker compose up -d`. **From source**, one s
   migrations at startup, hot-reload; GraphQL at `:4000/graphql` + gqlgen playground).
   First-time full onboarding: `task setup`.
 - **Frontend** (`frontend/`): configure the same way → `npm run start:dev` (serves at `:3000`).
-  GraphQL types are already in the repo (`frontend/src/generated/`); `npm run gen` is only needed after editing `backend/internal/graph/schema.graphqls`.
+  GraphQL types are already in the repo (`frontend/src/generated/`); after editing `backend/internal/graph/schema.graphqls`, regenerate them with `node scripts/check-graphql-schema.mjs --write` at the meta root.
 - **The prototype** (`protokit/`): `docker compose up -d --build` there, then
   `http://localhost:3100` — no `.env`, no backend; details in [`docs/DEPLOY.md`](./docs/DEPLOY.md).
 - **Note on `PORT`**: it is the only variable name both sides use, so export it per side —

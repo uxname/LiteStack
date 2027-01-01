@@ -21,7 +21,8 @@ this root means you are in the wrong folder.
    the ADRs that cover it.
 5. **Done means the gate is green by exit status**, never by the tail of its output:
    what each sub-project's `AGENTS.md` calls done, and the hook in
-   [lefthook.yml](./lefthook.yml) here. There is no CI
+   [lefthook.yml](./lefthook.yml) here. When you commit or push, the hooks are that run: do
+   not run the same gate by hand first. There is no CI
    ([ADR-0001](./docs/adr/0001-no-ci-gates-live-in-git-hooks.md)): the hooks are the only
    gate, so every commit and push runs them in full — `--no-verify` skips the whole
    guarantee.
@@ -33,11 +34,12 @@ this root means you are in the wrong folder.
 | API, database, business logic, jobs, server-side GraphQL | [backend/AGENTS.md](./backend/AGENTS.md) |
 | UI, routing, client state, styling, GraphQL the browser sends | [frontend/AGENTS.md](./frontend/AGENTS.md) |
 | The **prototype**: a screen or a path on the simulated server | `protokit/AGENTS.md`, then `protokit/skill/SKILL.md` (not an installed copy); removing it: [.agents/OPERATING-MODE.md](./.agents/OPERATING-MODE.md) |
-| A feature on both sides | the `full-stack-feature` skill: it owns the order |
+| A feature on both sides | the [`full-stack-feature` skill](./.agents/skills/full-stack-feature/SKILL.md): it owns the order |
 | A back ↔ front **seam** (codegen, auth audience, CORS + WebSockets, `requestId`), or who owns a shared value | [.agents/CROSS-PROJECT.md](./.agents/CROSS-PROJECT.md) |
 | An **env var** both sides must agree on | [docs/ENV-CONTRACT.md](./docs/ENV-CONTRACT.md) |
-| **Commit or push**: template vs derived mode decides the remote | the `commit` skill; rules in [.agents/OPERATING-MODE.md](./.agents/OPERATING-MODE.md) |
-| **Derive** a real product from the template | [.agents/DERIVE.md](./.agents/DERIVE.md) |
+| **Commit or push**: template vs derived mode decides the remote | the [`commit` skill](./.agents/skills/commit/SKILL.md); rules in [.agents/OPERATING-MODE.md](./.agents/OPERATING-MODE.md) |
+| **Derive** a real product from the template | the [`new-project` skill](./.agents/skills/new-project/SKILL.md); the mechanics: [.agents/DERIVE.md](./.agents/DERIVE.md) |
+| Work was redone or an assumption proved wrong: **write a retrospective** | the [`retro` skill](./.agents/skills/retro/SKILL.md) |
 | A change to boundaries, protocols or components — the **architecture model** moves in the same change | `docs/architecture/likec4/` ([ADR-0003](./docs/adr/0003-living-likec4-model.md)) |
 | **Update dependencies** | [ADR-0012](./docs/adr/0012-dependency-updates-are-manual.md); start with `node scripts/deps-report.mjs` |
 | **Deploy**: local Docker, Dokploy, registry images | [docs/DEPLOY.md](./docs/DEPLOY.md) |

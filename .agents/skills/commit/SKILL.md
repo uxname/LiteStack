@@ -11,7 +11,7 @@ never pushed.
 
 ## Step 0: Write a retrospective — only if the session earned one
 
-Run the **`/retro` skill** only if work was redone or an assumption proved wrong. A test
+Run the **`retro` skill** only if work was redone or an assumption proved wrong. A test
 seen red on purpose, or a command fixed on the next try, is not that. The skill decides
 whether there is a file to stage in Step 4.
 
@@ -48,10 +48,9 @@ cd <submodule>
 git branch --show-current      # must print main (or your branch); empty → see below
 git status                     # review what is there before staging
 git add <file>...              # stage by name, as in Step 4, generated files included
-# Then that project's own gate, as its AGENTS.md defines it. Staging comes first:
-# the backend's `task check` compares generated code and go.mod with the index.
-git commit                     # conventional commits; the pre-commit hook re-runs the gate
-git push                       # push to the submodule's remote (per the detected mode)
+# Stage first: the backend's hook compares generated code and go.mod with the index.
+git commit                     # conventional commits; the pre-commit hook runs the gate
+git push                       # the pre-push hook runs the slow gate; remote per the detected mode
 cd ..
 ```
 
@@ -63,9 +62,13 @@ commits this checkout does not have: stop and ask the user.
 Every commit and push runs the hooks in full — they are the only gate, there is no CI
 behind them (`--no-verify` is never an option).
 
-> Check the **exit status** of each gate, not the tail of its output. A
-> `task check | tail` reports success even when the task failed. The exit
-> status of `git commit` itself is the proof.
+**Do not run a gate by hand before `git commit` or `git push`:** the hook runs it, once.
+The **exit status** decides, not the tail of the output: a `git push | tail` reports success
+even when the hook failed. The exit status of `git commit` and `git push` is the proof.
+
+**Push one at a time:** backend, then frontend, then the meta-repo (protokit, when it
+changed, before backend). Wait for each push to exit: parallel pushes run the test suites
+side by side and make backend timing tests flaky.
 
 ## Step 4: Record the updated pointers in the meta-repo
 

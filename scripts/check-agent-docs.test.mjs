@@ -3,19 +3,23 @@
 // Run: node --test scripts/check-agent-docs.test.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 const checker = join(import.meta.dirname, "check-agent-docs.mjs");
 
-const run = (files) => {
+const run = (files, links = {}) => {
   const root = mkdtempSync(join(tmpdir(), "agent-docs-"));
   try {
     for (const [path, body] of Object.entries(files)) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       writeFileSync(join(root, path), body);
+    }
+    for (const [path, target] of Object.entries(links)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      symlinkSync(target, join(root, path));
     }
     return spawnSync(process.execPath, [checker, root], { encoding: "utf8" });
   } finally {
@@ -62,5 +66,18 @@ test("one breakage of each kind is reported, and nothing else", () => {
     "AGENTS.md: unknown npm script -> npm run checks",
     "CLAUDE.md: broken import -> @AGENTS-old.md",
     "protokit/skill/SKILL.md: broken link -> references/set-up.md",
+  ]);
+});
+
+test("a skill is read once and needs a live .claude/skills symlink", () => {
+  const skill = { ".agents/skills/a/SKILL.md": "" };
+  const ok = run(skill, { ".claude/skills/a": "../../.agents/skills/a" });
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /checked 1 agent docs/);
+  const bad = run(skill, { ".claude/skills/b": "../../.agents/skills/b" });
+  assert.equal(bad.status, 1);
+  assert.deepEqual(bad.stdout.trim().split("\n").slice(1), [
+    ".agents/skills/a/SKILL.md: no symlink -> .claude/skills/a",
+    ".claude/skills/b: dead skill link",
   ]);
 });

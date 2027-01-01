@@ -41,7 +41,8 @@ The mechanical core, if you do it by hand:
      "Deriving a new project".
    - `docs/TEAM.md`: delete "Creating the product", the paragraph "Forking is only for the
      templates", and `new-project` from the skill list.
-   - Last, once step 5 is green: delete `.claude/skills/new-project/` and this file.
+   - Last, once step 5 is green: delete `.agents/skills/new-project/`, its symlink
+     `.claude/skills/new-project` and this file.
 
    Done when `node scripts/check-agent-docs.mjs` exits 0 and
    `git grep -nE 'DERIVE\.md|new-project'` finds nothing outside `docs/adr/`.
