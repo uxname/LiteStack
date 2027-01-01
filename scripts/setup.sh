@@ -67,11 +67,10 @@ if [[ "$DO_INSTALL" == 1 ]]; then
   ( cd backend && "$TASK" setup )
   step "Frontend: npm ci"
   ( cd frontend && npm ci )
-  # src/generated/paraglide is not in git; Vite writes it only on dev/build, so without
-  # this step `npm run check` (and the pre-commit hook) fails on a fresh clone.
-  # Keep project and outdir in step with paraglideVitePlugin in frontend/vite.config.ts.
+  # src/generated/paraglide is not in git; the editor and the unit tests need it
+  # before the first dev run, build or `npm run check`, which write it too.
   step "Frontend: Paraglide messages"
-  ( cd frontend && npx paraglide-js compile --project ./project.inlang --outdir ./src/generated/paraglide )
+  ( cd frontend && npm run gen:messages )
   step "Meta root: npm ci"
   npm ci
   # `task setup` installs the backend hooks only with a global lefthook; the meta's own

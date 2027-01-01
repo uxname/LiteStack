@@ -68,7 +68,7 @@ already allows the DSN's origin.
    | `internal/graph/errors.go` — the error presenter, when `isInternal` | Internal GraphQL errors, *before* masking |
    | `internal/graph/handler.go` — `recoverPanic` | Resolver panics |
    | `internal/middleware/recover.go` — `Recoverer` | HTTP handler panics |
-   | `internal/queue/queue.go` — `recoverer` and `errorHandler` | Job panics and failed jobs |
+   | `internal/queue/logging.go` — `errorHandler` (`HandleError`, `HandlePanic`) | Job panics and failed jobs |
 
    Capture **in addition to** the existing log line, never instead of it: the line is
    what OpenObserve alerts on (ADR-0004: no sink may depend on configuration).
@@ -102,9 +102,9 @@ an issue in the backend GlitchTip project with the `request_id` tag and your rel
      request-scoped logger next to `request_id` (`middleware.ContextLogger`).
    - Database: an OTel pgx tracer combined with the existing `slowQueryTracer`
      (`internal/db/tracer.go`) — pgx takes one tracer, so wrap both in a small fan-out.
-   - Jobs: asynq has no headers, so the trace context travels **in the payload**, next
-     to `request_id` (`internal/queue/queue.go`, the same rule ADR-0004 set for it):
-     inject a `traceparent` field when enqueuing, extract it in `jobLogger`.
+   - Jobs: the trace context travels in the **job metadata**, next to `request_id`
+     (`internal/queue/logging.go`): write a `traceparent` key in `jobContext.InsertMany`,
+     read it in `jobContext.Work`.
    - Skip `/livez` and `/readyz` — the proxy polls them every few seconds.
 4. Metrics worth having first: request rate / latency / status (otelhttp gives these),
    queue depth and retries, DB pool stats (`pgxpool.Stat()`).

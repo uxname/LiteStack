@@ -57,9 +57,9 @@ docker compose up -d      # all-in-one: app + Postgres + Redis + Garage + admin 
 
 The dev compose is the whole environment: Postgres, Redis, a
 [Garage](https://garagehq.deuxfleurs.fr) object store for uploaded files, and
-pgweb / RedisInsight / Asynqmon / Garage Web UI behind a Caddy Basic-Auth proxy
+pgweb / RedisInsight / River UI / Garage Web UI behind a Caddy Basic-Auth proxy
 (`ADMIN_USER`/`ADMIN_PASSWORD`, host ports
-`DB_STUDIO_PORT`/`REDIS_STUDIO_PORT`/`ASYNQMON_PORT`/`S3_STUDIO_PORT`). Garage sets itself up on
+`DB_STUDIO_PORT`/`REDIS_STUDIO_PORT`/`RIVERUI_PORT`/`S3_STUDIO_PORT`). Garage sets itself up on
 the first `up` — a `garage-init` container writes the cluster layout, the access
 key and the bucket — so there is no manual step after `up`.
 
@@ -172,7 +172,7 @@ copy but not another, are the usual first symptom (see
 `DB_POOL_MAX` (default 10) is the pool size of **one** copy. The sizing rule
 (owned by `backend/.agents/OPERATIONS.md`):
 
-> replicas x `DB_POOL_MAX` must stay below the Postgres `max_connections` limit
+> replicas x (`DB_POOL_MAX` + 5, the job queue's own pool) must stay below the Postgres `max_connections` limit
 > (default 100)
 
 Leave room under it for migrations, `psql` sessions and the dashboards. Cross the
@@ -199,14 +199,13 @@ for you. Everything the copies share stays single:
   adds load to it and nothing else; past its limit the next step is a bigger
   machine (vertical growth), then read replicas with the reads routed by hand,
   then splitting the data — in that order, and each step costs more than the one
-  before. The connection ceiling above (`replicas x DB_POOL_MAX`) usually bites
+  before. The connection ceiling above (`replicas x (DB_POOL_MAX + 5)`) usually bites
   first, and it is a sizing problem, not a scaling one.
-- **One Redis.** Cache, rate-limit counters, the Asynq queue and the pub/sub
-  behind subscriptions all live in it. It is single by design: a rate limit
-  counted in two places is not a rate limit, and a queue split in two loses the
-  ordering that makes it a queue. Grow it vertically; cluster mode is a change to
-  make deliberately, not a flag to flip. Because the queue is in it, it is **a data
-  store, not a cache**: see step 1 below for its settings.
+- **One Redis.** Cache, rate-limit counters and the pub/sub behind subscriptions
+  live in it. It is single by design: a rate limit counted in two places is not a
+  rate limit. Nothing in it has to survive: losing it restarts the rate budgets and
+  empties the profile cache. Background jobs are in Postgres. Grow it vertically;
+  cluster mode is a change to make deliberately, not a flag to flip.
 - **Object storage is the exception** — it is already an external service that
   scales on its own, which is exactly why uploads never touch a copy's disk.
 
@@ -223,12 +222,10 @@ Traefik, and your containers. Recommended shape:
    a **Redis** service in your Dokploy project, and configure an **S3
    destination** plus a backup schedule on the Postgres service. Do not run
    production databases from the app compose.
-   > 🔒 **queue** — Redis holds the background jobs, so set it up as a database:
-   > `appendonly yes`, `maxmemory-policy noeviction` and a persistent volume. The
-   > stock image saves only every few minutes to an hour, so a crash there loses the jobs
-   > queued since, and an eviction policy meant for caches deletes them without a
-   > crash. Neither leaves an error anywhere. Check:
-   > `redis-cli CONFIG GET appendonly maxmemory-policy`.
+   > 🔒 **jobs** — background jobs live in Postgres, so the database backup covers
+   > them. Connect the app to Postgres directly or through a session-mode pooler:
+   > PgBouncer in transaction mode is not supported (`backend/.agents/OPERATIONS.md`,
+   > "Background jobs").
    > 🔒 **secrets** — generate the database and Redis passwords here and let
    > Dokploy hold them. They never belong in a `.env` inside the repo, in a
    > compose file, or in a chat message; `npm run secrets` (gitleaks) is what
@@ -292,7 +289,7 @@ Traefik, and your containers. Recommended shape:
    > 🔒 **limits** — `TRUSTED_PROXY_HOPS` must equal the number of proxies
    > actually in front of the app (Traefik alone: 1; Cloudflare in front of it:
    > 2). Too high and any caller can forge a fresh rate-limit bucket per request;
-   > too low and everyone behind the proxy shares one. `DB_POOL_MAX` × replicas
+   > too low and everyone behind the proxy shares one. (`DB_POOL_MAX` + 5) × replicas
    > must stay under the database's `max_connections`. Both checks are in
    > *Running more than one copy* above.
 5. **Frontend as a Dokploy Application.** Build type *Dockerfile* on the frontend
@@ -321,8 +318,8 @@ Traefik, and your containers. Recommended shape:
    | **secrets** | Every password and key lives in the deployment platform, not in the repo; `npm run secrets` is clean |
    | **bucket backup** | Postgres backup scheduled *and* restored once (step 1); the bucket has versioning, replication or a scheduled copy (step 2); copies are on another machine |
    | **accounts** | The identity server is your own, separate per environment, and its database and keys are backed up *and* restored once (step 3) |
-   | **queue** | Redis answers `appendonly yes` and `maxmemory-policy noeviction`, and its data is on a persistent volume (step 1) |
-   | **limits** | `TRUSTED_PROXY_HOPS` matches the real chain; replicas × `DB_POOL_MAX` < `max_connections` |
+   | **jobs** | The app reaches Postgres directly or through a session-mode pooler, not a transaction-mode one (step 1) |
+   | **limits** | `TRUSTED_PROXY_HOPS` matches the real chain; replicas × (`DB_POOL_MAX` + 5) < `max_connections` |
    | **environment** | `CORS_ORIGIN`, `VITE_GRAPHQL_API_URL` and the database host read back from the running deployment are this environment's |
 
 ## Registry flow — build on one machine, run on another
@@ -748,7 +745,7 @@ new, empty server skip steps 1, 3 and 4.
 ### When the whole server is gone
 
 Bring things back in this order: the identity server
-(its database and keys), Postgres, the bucket, an empty Redis (queued jobs and caches are
+(its database and keys), Postgres, the bucket, an empty Redis (rate budgets and caches are
 lost), the backend, the frontend. Then sign in as an existing user and open one uploaded
 image: that one check crosses all of them. If the bucket is older than the database, some
 links point at missing files; if it is newer, some files are unreferenced, which is

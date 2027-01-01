@@ -78,7 +78,7 @@ model {
 
     api = container 'Backend «liteend»' {
       description 'GraphQL API: queries via POST /graphql, subscriptions over WebSocket (graphql-transport-ws protocol), file upload via POST /upload. A WebSocket is budgeted like HTTP: it must authenticate in connection_init (anonymous sockets are closed), it is pinged and reaped when silent, it closes when its bearer token expires, it holds at most 10 subscriptions, and every operation sent over it is charged to the same per-address rate budget as an HTTP request (backend ADR-0004). It is also the only thing that can hand out a download link for a private file, by signing one on the spot. Runs in several identical copies and writes nothing to its own disk — an uploaded file goes straight to the object storage, so the next request may safely land on any other copy. TWO health endpoints, on purpose: /livez means "the process is running" and touches no database (the container HEALTHCHECK uses it, and it skips the rate limiter too, which needs Redis; a failed one gets the container restarted — a probe that pinged the database would restart the whole fleet the moment the database blinked), while /readyz means "I can take traffic right now" and does ping Postgres and Redis (the proxy uses it to route around a copy that lost a dependency). Both probes, like all API endpoints, propagate the X-Request-Id header for trace correlation. There is NO route that serves files back: downloads go to the storage directly. On startup every copy applies its goose migrations under a Postgres advisory lock — a database-wide "one at a time" flag — so copies booting together do not race: one migrates, the rest wait and find nothing to do. Migrations are forward only; there is no schema rollback. The container always listens on 4000 and publishes no host port.'
-      technology 'Go · gqlgen · sqlc · goose · Asynq · minio-go'
+      technology 'Go · gqlgen · sqlc · goose · River · minio-go'
       style {
         multiple true
       }
@@ -120,12 +120,12 @@ model {
     }
 
     db = container 'PostgreSQL' {
-      description 'The primary data store, SHARED by every backend copy — that sharing is what makes the copies interchangeable. In production it is a separate external service (e.g. a Dokploy native service with backups); docker-compose.prod.yml deliberately does not include it. Locally backend/docker-compose.yml brings it up.'
+      description 'The primary data store, SHARED by every backend copy — that sharing is what makes the copies interchangeable. It also holds the River background-job queue, so a job queued by one copy may be executed by another, and a job can be written in the same transaction as the data it belongs to. In production it is a separate external service (e.g. a Dokploy native service with backups); docker-compose.prod.yml deliberately does not include it. Locally backend/docker-compose.yml brings it up.'
       technology 'PostgreSQL'
     }
 
     cache = container 'Redis' {
-      description 'Shared by every backend copy. It holds the Asynq background-job queue, a short-lived copy of each active profile and the rate-limit counters, and it carries GraphQL subscription events between copies (a Redis pub/sub channel, one per profile). Each copy holds ONE pattern subscription over those channels and fans events out to its own sockets, so Redis connections grow with the number of copies, never with the number of subscribers. That channel is what keeps subscriptions working with N copies: the browser socket is held by one copy while the event may be published by another. A request waits at most half a second for the cache or a counter, and goes on without them if Redis does not answer. Because of the queue it is a data store, not a cache: production needs it persistent and never evicting (docs/DEPLOY.md). Like Postgres — an external service in production, brought up by the backend compose in dev.'
+      description 'Shared by every backend copy. It holds a short-lived copy of each active profile and the rate-limit counters, and it carries GraphQL subscription events between copies (a Redis pub/sub channel, one per profile). Each copy holds ONE pattern subscription over those channels and fans events out to its own sockets, so Redis connections grow with the number of copies, never with the number of subscribers. That channel is what keeps subscriptions working with N copies: the browser socket is held by one copy while the event may be published by another. A request waits at most half a second for the cache or a counter, and goes on without them if Redis does not answer. Nothing in it has to survive a restart. Like Postgres — an external service in production, brought up by the backend compose in dev.'
       technology 'Redis'
     }
 
@@ -153,8 +153,9 @@ model {
       description 'POST /graphql with an Authorization: Bearer <JWT> header. The backend also serves subscriptions on the same route over WebSocket, but this frontend opens none (backend ADR-0004); a product that adds one wires the client itself, see seam 3 in .agents/CROSS-PROJECT.md. The API address (VITE_GRAPHQL_API_URL) is read from the container environment at boot, so pointing the same image at another API is a restart, not a rebuild. The backend CORS_ORIGIN must include the frontend origin, or the browser blocks the requests (and refuses a WebSocket with 403). Failed responses carry extensions.requestId — the id the backend stamps on every log line of that request; the frontend keeps it and shows it in the error screen, so one id joins both logs.'
       technology 'HTTPS/JSON'
     }
-    api -> db 'reads and writes data' 'SQL through sqlc, against the one shared database. Each copy opens up to DB_POOL_MAX connections, so keep "number of copies × DB_POOL_MAX" below the database connection limit — otherwise the last copy to start cannot connect at all. At startup the embedded goose applies migrations under an advisory lock, forward-only: rolling the image back does NOT roll the schema back (see DEPLOY.md).'
-    api -> cache 'queues jobs and publishes events' 'Asynq background jobs live in Redis, so a job queued by one copy may be executed by another. Subscription events go to a Redis pub/sub channel for the same reason — the copy holding the client socket is usually not the copy that published. In dev the queue is watched via the Asynqmon dashboard.'
+    api -> db 'reads and writes data' 'SQL through sqlc, against the one shared database. Each copy opens up to DB_POOL_MAX connections, so keep "number of copies × (DB_POOL_MAX + 5, the job queue pool)" below the database connection limit — otherwise the last copy to start cannot connect at all. At startup the embedded goose applies migrations under an advisory lock, forward-only: rolling the image back does NOT roll the schema back (see DEPLOY.md).'
+    api -> cache 'caches profiles, counts requests and publishes events' 'Subscription events go to a Redis pub/sub channel — the copy holding the client socket is usually not the copy that published.'
+    api -> db 'queues and runs background jobs' 'River jobs are rows in Postgres, taken on a pool of their own (5 connections per copy). New jobs are announced by LISTEN/NOTIFY, so no transaction-mode pooler in between. In dev the queue is watched via the River UI dashboard.'
     api -> files 'stores the uploaded file' {
       description 'PutObject through minio-go. The object key is a date folder plus a random UUID plus the extension of the SNIFFED content type (png/jpg/gif/webp) — nothing of the filename the client sent reaches the key, so neither a "/" or ".." nor a ".html" suffix can ride along. The object is stored with its sniffed Content-Type, an inline Content-Disposition and, when files are private, a private Cache-Control. The app keeps no copy of the bytes. It answers with an absolute link the browser can use right now — signed, with an expiry, when files are private — plus the object key behind it. What the database keeps is the permanent form (S3_PUBLIC_BASE_URL + key), never a signature: a stored signature would expire and take the avatar with it.'
       technology 'S3 API (minio-go)'
@@ -255,10 +256,10 @@ model {
       technology 'redis/redisinsight'
     }
 
-    asynqmon = container 'Asynqmon — background-job dashboard' {
+    riverui = container 'River UI — background-job dashboard' {
       #dev
       description 'Shows the background jobs the backend queued: what is waiting, what is running, what failed and why — and lets a failed one be retried. The same idea as Bull Board.'
-      technology 'hibiken/asynqmon'
+      technology 'riverqueue/riverui'
     }
 
     garageUI = container 'Garage Web UI — file browser' {
@@ -269,7 +270,7 @@ model {
 
     adminProxy -> pgweb 'passes the request on, once the password checked out'
     adminProxy -> redisInsight 'passes the request on, once the password checked out'
-    adminProxy -> asynqmon 'passes the request on, once the password checked out'
+    adminProxy -> riverui 'passes the request on, once the password checked out'
     adminProxy -> garageUI 'passes the request on, once the password checked out'
   }
 
@@ -292,7 +293,7 @@ model {
 
   dash.pgweb -> lstack.db 'reads the tables and rows' 'A direct database connection, made on the developer machine to the LOCAL Postgres that the same compose file started. No dashboard is ever pointed at a production database — none of them is deployed anywhere.'
   dash.redisInsight -> lstack.cache 'reads the keys' 'Connects straight to the local Redis; the connection details are filled in for it by the compose file.'
-  dash.asynqmon -> lstack.cache 'reads the job queue' 'Asynq keeps its queues inside Redis, so the dashboard reads them straight out of Redis; the backend is not involved.'
+  dash.riverui -> lstack.db 'reads the job queue' 'The queue is a set of tables in the local Postgres; the dashboard reads them directly and the backend is not involved.'
   dash.garageUI -> lstack.files 'lists buckets and uploaded files' 'Talks to the admin interface of the local Garage, which is also where it gets the bucket key from — so it carries no credentials of its own.'
 
   user -> lstack.proxy 'opens the site over HTTPS'
@@ -354,7 +355,7 @@ views {
     lstack.proxy -> lstack.api 'Step 5: the proxy hands it to the next backend copy that answers /readyz (requests and probes propagate X-Request-Id) — that probe pings Postgres and Redis, so a copy which lost a dependency is skipped instead of being restarted'
     lstack.api -> logto 'Step 6: that copy verifies the token signature against the public keys (JWKS)'
     lstack.api -> lstack.db 'Step 7: runs SQL through sqlc against the shared database — which is why it does not matter which copy answered'
-    lstack.api -> lstack.cache 'Step 8: long operations become Asynq jobs (carrying request_id in payloads), and subscription events are published to Redis so a socket held by another copy still receives them'
+    lstack.api -> lstack.cache 'Step 8: long operations become River jobs in Postgres (carrying request_id in their metadata), and subscription events are published to Redis so a socket held by another copy still receives them'
   }
 
   dynamic view fileFlow {

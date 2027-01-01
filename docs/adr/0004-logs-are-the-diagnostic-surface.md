@@ -1,7 +1,7 @@
 # ADR 0004: Logs are the only diagnostic surface, so a failure must be findable in them
 
 - **Date:** 2026-09-04
-- **Status:** accepted
+- **Status:** accepted; the payload rule for jobs is replaced by [ADR-0016](./0016-job-request-id-travels-in-job-metadata.md)
 
 ## Context
 
