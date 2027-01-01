@@ -81,8 +81,8 @@ x-backend: &backend
     DATABASE_USER: postgres
     DATABASE_PASSWORD: postgres
     DATABASE_NAME: postgres
-    # The sizing rule from docs/ENV-CONTRACT.md, applied: copies x DB_POOL_MAX
-    # (2 x 5 = 10) has to stay under the database's max_connections (100 here).
+    # The sizing rule from docs/ENV-CONTRACT.md, applied: copies x (DB_POOL_MAX + 5
+    # for the job queue), 2 x (5 + 5) = 20, has to stay under the database's max_connections (100 here).
     DB_POOL_MAX: "5"
     REDIS_HOST: redis
     REDIS_PORT: "6379"
