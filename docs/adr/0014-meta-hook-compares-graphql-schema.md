@@ -3,6 +3,9 @@
 - **Date:** 2026-12-26
 - **Status:** accepted
 
+Note (2027-01-01): the same script writes the generated files with `--write`, so the
+regeneration named under Consequences needs no running backend.
+
 ## Context
 
 The frontend commits files generated from the backend's schema. `npm run gen` is run by

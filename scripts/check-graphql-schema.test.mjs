@@ -28,15 +28,34 @@ const edit = (dir, path, from, to) => {
   assert.match(text, from);
   writeFileSync(join(dir, path), text.replace(from, to));
 };
-const run = (dir) => spawnSync(process.execPath, [script, dir], { encoding: "utf8" });
+const run = (dir, ...flags) => spawnSync(process.execPath, [script, ...flags, dir], { encoding: "utf8" });
+const generated = (dir) => ["schema.graphql", "graphql.ts"].map((f) => readFileSync(join(dir, "frontend/src/generated", f), "utf8"));
 
 test("an untouched copy is green and stays untouched", { skip: !installed }, () => {
   const dir = copy();
-  const committed = () => ["schema.graphql", "graphql.ts"].map((f) => readFileSync(join(dir, "frontend/src/generated", f), "utf8"));
-  const before = committed();
-  const result = run(dir);
+  const before = generated(dir);
+  for (const flags of [[], ["--write"]]) {
+    const result = run(dir, ...flags);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(generated(dir), before);
+  }
+});
+
+test("--write restores missing files byte for byte", { skip: !installed }, () => {
+  const dir = copy();
+  const before = generated(dir);
+  rmSync(join(dir, "frontend/src/generated"), { recursive: true });
+  const result = run(dir, "--write");
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(committed(), before);
+  assert.deepEqual(generated(dir), before);
+});
+
+test("--write brings a stale copy up to date", { skip: !installed }, () => {
+  const dir = copy();
+  edit(dir, "backend/internal/graph/schema.graphqls", /type Query \{/, "type Query {\n  added: Boolean");
+  assert.equal(run(dir, "--write").status, 0);
+  assert.match(generated(dir)[0], /added: Boolean/);
+  assert.equal(run(dir).status, 0);
 });
 
 test("a field the frontend queries leaves the backend", { skip: !installed }, () => {
@@ -61,4 +80,5 @@ test("skips when a side is missing", () => {
   const result = run(dir);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /skipped/);
+  assert.equal(run(dir, "--write").status, 1);
 });

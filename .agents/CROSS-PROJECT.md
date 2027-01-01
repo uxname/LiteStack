@@ -25,15 +25,16 @@ Basic-Auth proxy.
 
 ## The four seams
 
-### 1. GraphQL types are generated from the live backend
+### 1. GraphQL types are generated from the backend's schema
 
-The frontend runs `npm run gen` against the backend's **running** schema at
-`VITE_GRAPHQL_API_URL` (default `http://localhost:4000/graphql`). **The backend must be
-up or `gen` fails.**
+Here in the meta-repo, `node scripts/check-graphql-schema.mjs --write` writes the
+frontend's generated files from the backend's `*.graphqls`; no backend has to run.
+A standalone frontend has no backend source next to it: there `npm run gen` reads the
+**running** backend at `VITE_GRAPHQL_API_URL` and fails while it is down.
 
 The types flow one way: edit `backend/internal/graph/schema.graphqls` (gqlgen is
-schema-first — that file is the source of truth) → `task gen` in the backend → start the
-backend → `npm run gen` in the frontend → build the UI from `@generated/*`.
+schema-first — that file is the source of truth) → `task gen` in the backend → the
+`--write` command above → build the UI from `@generated/*`.
 The meta `pre-commit` fails while the frontend's generated files or operations do not match
 that file ([ADR-0014](../docs/adr/0014-meta-hook-compares-graphql-schema.md)).
 
