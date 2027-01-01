@@ -53,6 +53,8 @@ echo "  ok"
 
 step "Submodules: init + update"
 git submodule update --init --recursive
+# A push of the meta fails while a submodule commit it points at is on no remote.
+git config push.recurseSubmodules check
 
 step "Env files (existing ones are kept)"
 cp -n backend/.env.example backend/.env
@@ -76,7 +78,7 @@ if [[ "$DO_INSTALL" == 1 ]]; then
   # `task setup` installs the backend hooks only with a global lefthook; the meta's own
   # binary does it on any machine.
   ( cd backend && ../node_modules/.bin/lefthook install )
-  # The prototype is optional (docs/adr/0011): a product that removed it skips this.
+  # The prototype is optional (docs/adr/0017): a product that removed it skips this.
   # Its hooks come from the meta's lefthook binary, so this runs after the npm ci above.
   if [[ -d protokit/prototype ]]; then
     step "Prototype: npm ci + hooks"

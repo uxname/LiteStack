@@ -32,7 +32,8 @@ skill and [`../.agents/DERIVE.md`](../.agents/DERIVE.md).
 A change that touches a submodule is two commits in two repositories: commit and
 **push** in the submodule, then bump that pointer in the meta-repo. **Never** point
 the meta at a submodule commit that is not pushed — on someone else's clone the
-change simply is not there. The meta **`/commit`** skill does this ordering for you.
+change simply is not there. The meta **`commit`** skill does this ordering for you, and
+`scripts/setup.sh` sets `push.recurseSubmodules=check`, so git refuses such a push.
 
 ## Quality gates (no CI)
 
@@ -46,14 +47,18 @@ the artefacts it owns.
 |---|---|---|
 | **backend** (Go) | `task check` (codegen-freshness, tidy, compose files, lint, arch, deadcode, secrets on the staged diff; **no tests**) | `task test:cov` (unit + integration via testcontainers + coverage floors; needs Docker), `task secrets:history` (gitleaks over history), `task vuln` (govulncheck — the only gate that needs the network) |
 | **frontend** (npm) | `npm run verify:commit` (`check` + gitleaks `secrets`) | `npm run verify:push` (`verify:commit` + gitleaks over history + `test:cov` + Playwright E2E + Storybook build + `stories:check`; the slow parts run side by side) |
-| **meta** (npm) | `npm run likec4:validate` (the architecture model, [ADR-0003](./adr/0003-living-likec4-model.md)), `node scripts/check-agent-docs.mjs` (links, command names and skill symlinks in the agent docs of every repo, [ADR-0010](./adr/0010-agent-docs-are-checked-mechanically.md)), `node scripts/check-graphql-schema.mjs` (the frontend's generated files against the backend's schema, [ADR-0014](./adr/0014-meta-hook-compares-graphql-schema.md)), `npm run secrets` (gitleaks on the staged diff) and, when a script in `scripts/` changes, its own test | — (nothing slow to run) |
+| **meta** (npm) | `npm run likec4:validate` (the architecture model, [ADR-0003](./adr/0003-living-likec4-model.md)), `node scripts/check-agent-docs.mjs` (links, command names and skill symlinks in the agent docs of every repo, [ADR-0010](./adr/0010-agent-docs-are-checked-mechanically.md)), `node scripts/check-graphql-schema.mjs` (the frontend's generated files against the backend's schema, [ADR-0014](./adr/0014-meta-hook-compares-graphql-schema.md)), `node --test scripts/agent-deny.test.mjs` (the agents' deny rules and their copies), `npm run secrets` (gitleaks on the staged diff) and, when a script in `scripts/` changes, its own test | — (nothing slow to run) |
 | **protokit** (npm), while the product keeps it | `npm run check` in `prototype/`, `docker compose config` when a Docker file changes, gitleaks on the staged diff | `npm run test:e2e` in `prototype/`, gitleaks over history |
 
 Without gitleaks installed every secrets scan is skipped with a message; `scripts/doctor.sh`
 warns about it. The stand's config is checked by hand, not on commit: `npm run scale:validate`.
 
 Hooks are thin — they just call those npm/task scripts, so you can run the exact same gate by
-hand. `--no-verify` skips them and nothing else will catch it, so don't. Frontend E2E tests are
+hand. `--no-verify` skips them and nothing else will catch it, so don't. The agents are also
+denied `--no-verify`, `commit -n`, `LEFTHOOK=0`, hook-path overrides and force pushes:
+`.claude/settings.json`, `opencode.json`, `.codex/rules/` (Codex: trusted projects, flags in
+usual positions only). This stops the usual command form, not a determined one (`bash -c`,
+a script, a person's own shell). Frontend E2E tests are
 hermetic (mock auth + stubbed GraphQL), so they need no live backend.
 
 ## Several agents at once

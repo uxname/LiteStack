@@ -312,10 +312,14 @@ if [[ "$HOOKS" == 1 ]]; then
   hook_check .        "npm install at the meta root"
   hook_check backend  "scripts/setup.sh (or, after npm install at the meta root: cd backend && ../node_modules/.bin/lefthook install)"
   hook_check frontend "npm install in frontend/"
-  # The prototype is a submodule only until a product removes it (docs/adr/0011).
+  # The prototype is a submodule only until a product removes it (docs/adr/0017).
   if git -C "$ROOT" config -f .gitmodules --get submodule.protokit.path >/dev/null; then
     hook_check protokit "scripts/setup.sh (it installs the prototype's hooks)"
   fi
+  case "$(git -C "$ROOT" config --get push.recurseSubmodules || true)" in
+    check | on-demand) pass "meta: push refuses unpushed submodule commits" ;;
+    *) fail "meta: push.recurseSubmodules not set — a push can point at unpushed submodule commits; run: git config push.recurseSubmodules check" ;;
+  esac
   # Every hook skips its secrets scan without gitleaks (docs/adr/0001: no hard requirement).
   command -v gitleaks >/dev/null 2>&1 ||
     warn "gitleaks not installed — no hook here scans for secrets; install it (README.md, \"What you need\")"

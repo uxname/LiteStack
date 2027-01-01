@@ -66,6 +66,10 @@ behind them (`--no-verify` is never an option).
 The **exit status** decides, not the tail of the output: a `git push | tail` reports success
 even when the hook failed. The exit status of `git commit` and `git push` is the proof.
 
+The agent's own rules refuse commands that skip the hooks or force a push. They match text, so a
+commit message that only mentions such a flag is refused too: reword it. Never look for a way
+around a refusal of the command itself; ask the user.
+
 **Push one at a time:** backend, then frontend, then the meta-repo (protokit, when it
 changed, before backend). Wait for each push to exit: parallel pushes run the test suites
 side by side and make backend timing tests flaky.
