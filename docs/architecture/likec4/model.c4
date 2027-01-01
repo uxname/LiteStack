@@ -93,7 +93,7 @@ model {
       // (devCSP in internal/devtools/devtools.go).
       devHome = component 'Page /dev — the launcher' {
         #dev
-        description 'A plain page of links to everything a developer needs while working: the two pages below, the readiness check, and the four dashboards outside the app. It is nothing but links — the page loads nothing from the internet and opens with the network down. The dashboard addresses are not written into the page: they are built when the app starts, out of the configured ports (devLinks in internal/app/app.go).'
+        description 'A plain page of links to everything a developer needs while working: the two pages below, the readiness check, and the three dashboards outside the app. It is nothing but links — the page loads nothing from the internet and opens with the network down. The dashboard addresses are not written into the page: they are built when the app starts, out of the configured ports (devLinks in internal/app/app.go).'
       }
 
       playground = component 'Page /playground — the GraphQL sandbox' {
@@ -227,20 +227,20 @@ model {
     description 'A public file host for JavaScript libraries. The sandbox and the reference page are thin shells: the program that actually draws each of them is downloaded from here every time the page opens. That means a stranger machine supplies code that runs inside our page, so two locks are on it. (1) The reference script is asked for BY EXACT VERSION and with a checksum attached (SRI): if the CDN ever returns a file that does not match the checksum, the browser refuses to run it and the page stays blank — that is the lock working, not a breakage. (2) A rule (devCSP) lists the only two addresses these pages may talk to: our own server and this CDN. Anything else the browser blocks. Written down in docs/adr/0008-dev-pages-connect-src-is-not-open-https.md.'
   }
 
-  // Four ready-made images started by backend/docker-compose.yml and by nothing
+  // Three ready-made images started by backend/docker-compose.yml and by nothing
   // else — docker-compose.prod.yml does not know they exist. Their links on the
-  // /dev page point at 127.0.0.1 ports (5100/5200/5300/5400 by default), so they
+  // /dev page point at 127.0.0.1 ports (5100/5200/5300 by default), so they
   // are reachable from the developer's own machine and from nowhere on the
-  // network. The data they show is the LOCAL Postgres, Redis and Garage started
+  // network. The data they show is the LOCAL Postgres and Redis started
   // by the same compose file — never a production database.
   dash = infrastructure 'Admin dashboards (local dev compose only)' {
     #dev
-    description 'Four ready-made web tools that let a developer look inside the data while working, instead of writing SQL and Redis commands by hand. They are not part of the product and are never deployed: backend/docker-compose.yml starts them, the production compose does not. All four sit behind one door.'
+    description 'Three ready-made web tools that let a developer look inside the data while working, instead of writing SQL and Redis commands by hand. They are not part of the product and are never deployed: backend/docker-compose.yml starts them, the production compose does not. All three sit behind one door.'
     technology 'docker compose (backend/docker-compose.yml)'
 
     adminProxy = container 'The one door (Caddy + login prompt)' {
       #dev
-      description 'None of the four dashboards publishes a port of its own. This small proxy does — four addresses on the developer own machine (127.0.0.1:5100/5200/5300/5400) — and it asks for a login and password before letting anything through. Those four addresses are exactly what the links on /dev point at.'
+      description 'None of the three dashboards publishes a port of its own. This small proxy does — three addresses on the developer own machine (127.0.0.1:5100/5200/5300) — and it asks for a login and password before letting anything through. Those three addresses are exactly what the links on /dev point at.'
       technology 'Caddy 2 + HTTP Basic Auth'
     }
 
@@ -262,25 +262,19 @@ model {
       technology 'riverqueue/riverui'
     }
 
-    garageUI = container 'Garage Web UI — file browser' {
-      #dev
-      description 'Lists the buckets and the uploaded files in the local object storage, so a developer can see that an upload really landed. It asks the Garage admin interface for the bucket key itself, so it needs no credentials of its own.'
-      technology 'khairul169/garage-webui'
-    }
 
     adminProxy -> pgweb 'passes the request on, once the password checked out'
     adminProxy -> redisInsight 'passes the request on, once the password checked out'
     adminProxy -> riverui 'passes the request on, once the password checked out'
-    adminProxy -> garageUI 'passes the request on, once the password checked out'
   }
 
   engineer -> lstack.api.devHome 'opens /dev and enters the dev login' {
     description 'The four developer pages are ordinary routes of the backend, so they are opened at the app own address. The browser asks for a login and password first (basic auth); a wrong one gets a 401 and the page is never rendered. These pages exist in production builds too — which is why the password matters there and the default "admin/admin" must not survive a deploy.'
     technology 'HTTPS + HTTP Basic Auth'
   }
-  engineer -> dash.adminProxy 'opens a dashboard from the links on /dev' 'Goes to one of the four 127.0.0.1 addresses and enters a login again — the dashboards have their own door, separate from the door of the app.'
+  engineer -> dash.adminProxy 'opens a dashboard from the links on /dev' 'Goes to one of the three 127.0.0.1 addresses and enters a login again — the dashboards have their own door, separate from the door of the app.'
 
-  lstack.api.devHome -> dash.adminProxy 'links to the four dashboards' 'Plain hyperlinks, built at startup from the configured ports. The /dev page itself never calls the dashboards — the browser of the developer does, after a click.'
+  lstack.api.devHome -> dash.adminProxy 'links to the three dashboards' 'Plain hyperlinks, built at startup from the configured ports. The /dev page itself never calls the dashboards — the browser of the developer does, after a click.'
 
   lstack.api.playground -> jsdelivr 'downloads the program that draws the sandbox' {
     description 'Fetched when the page opens. Nothing else is fetched from outside: the queries the sandbox sends go to our own /graphql.'
@@ -294,7 +288,6 @@ model {
   dash.pgweb -> lstack.db 'reads the tables and rows' 'A direct database connection, made on the developer machine to the LOCAL Postgres that the same compose file started. No dashboard is ever pointed at a production database — none of them is deployed anywhere.'
   dash.redisInsight -> lstack.cache 'reads the keys' 'Connects straight to the local Redis; the connection details are filled in for it by the compose file.'
   dash.riverui -> lstack.db 'reads the job queue' 'The queue is a set of tables in the local Postgres; the dashboard reads them directly and the backend is not involved.'
-  dash.garageUI -> lstack.files 'lists buckets and uploaded files' 'Talks to the admin interface of the local Garage, which is also where it gets the bucket key from — so it carries no credentials of its own.'
 
   user -> lstack.proxy 'opens the site over HTTPS'
   user -> lstack.files 'downloads uploaded files DIRECTLY' {
@@ -398,11 +391,11 @@ views {
   dynamic view devToolsFlow {
     title 'How a developer uses the dev pages, step by step'
     engineer -> lstack.api.devHome 'Step 1: opens /dev on the app own address. The browser asks for a login and password (basic auth) and shows nothing until they are right'
-    lstack.api.devHome -> engineer 'Step 2: a page of links comes back — the sandbox, the reference, the readiness check and the four dashboards. The dashboard addresses were built when the app started, from the configured ports'
+    lstack.api.devHome -> engineer 'Step 2: a page of links comes back — the sandbox, the reference, the readiness check and the three dashboards. The dashboard addresses were built when the app started, from the configured ports'
     engineer -> lstack.api.docs 'Step 3: clicks the reference. The page that arrives is nearly empty'
     lstack.api.docs -> jsdelivr 'Step 4: the browser downloads the program that draws the reference — by exact version, with a checksum. A file that does not match the checksum is refused and the page stays blank'
     lstack.api.docs -> lstack.api.openapi 'Step 5: that program fetches /openapi.yaml from our own server and draws the endpoints it finds there. A blocked-request error for api.scalar.com in the console is the rule from ADR-0008 stopping the program from calling its own home'
-    engineer -> dash.adminProxy 'Step 6: back on /dev, clicks pgweb — which is a link to 127.0.0.1:5100, the one door in front of all four dashboards. Another login, a separate one'
+    engineer -> dash.adminProxy 'Step 6: back on /dev, clicks pgweb — which is a link to 127.0.0.1:5100, the one door in front of all three dashboards. Another login, a separate one'
     dash.adminProxy -> dash.pgweb 'Step 7: the door passes the request to pgweb, the only thing that publishes no port of its own'
     dash.pgweb -> lstack.db 'Step 8: pgweb reads the LOCAL Postgres started by the same compose file, and the developer sees the rows. Nothing in these eight steps exists in production except the pages themselves, which sit there behind that first password'
   }

@@ -57,9 +57,9 @@ docker compose up -d      # all-in-one: app + Postgres + Redis + Garage + admin 
 
 The dev compose is the whole environment: Postgres, Redis, a
 [Garage](https://garagehq.deuxfleurs.fr) object store for uploaded files, and
-pgweb / RedisInsight / River UI / Garage Web UI behind a Caddy Basic-Auth proxy
+pgweb / RedisInsight / River UI behind a Caddy Basic-Auth proxy
 (`ADMIN_USER`/`ADMIN_PASSWORD`, host ports
-`DB_STUDIO_PORT`/`REDIS_STUDIO_PORT`/`RIVERUI_PORT`/`S3_STUDIO_PORT`). Garage sets itself up on
+`DB_STUDIO_PORT`/`REDIS_STUDIO_PORT`/`RIVERUI_PORT`). Garage sets itself up on
 the first `up` — a `garage-init` container writes the cluster layout, the access
 key and the bucket — so there is no manual step after `up`.
 
@@ -87,7 +87,7 @@ change see [`.agents/CROSS-PROJECT.md`](../.agents/CROSS-PROJECT.md), seam 1.
 `frontend/.env` is for local development only. It is excluded from the Docker
 build context (`.dockerignore`), so it can never end up inside an image.
 
-**Prototype** (`protokit/`, while the product keeps it — meta ADR-0011):
+**Prototype** (`protokit/`, while the product keeps it — meta ADR-0017):
 
 ```bash
 docker compose up -d --build   # static build, served on PROTOTYPE_PORT (default 3100)
@@ -98,7 +98,7 @@ for a phone (only on a network you trust).
 
 No `.env`, no backend: the prototype simulates its server in the browser, and the image
 needs no Node on the host. It is for looking at, never a
-deployment ("no active showcase", meta ADR-0011). For work on it, the dev server
+deployment ("no active showcase", meta ADR-0017). For work on it, the dev server
 in `protokit/prototype` reloads on every edit.
 
 After changing any value, run `scripts/doctor.sh` from the meta root to verify
@@ -238,12 +238,11 @@ Traefik, and your containers. Recommended shape:
    Cloudflare R2, Backblaze B2, …) or a Garage/MinIO you run yourself. The
    production compose deliberately does **not** contain one — storage is an
    external service, exactly like Postgres and Redis.
-   Running your own Garage? Its web UI
-   ([garage-webui](https://github.com/khairul169/garage-webui)) belongs next to that
-   Garage, not in this compose: turn on `[admin]` there with a real `admin_token`, keep
-   port 3903 unpublished, and serve the UI through the same authenticated reverse proxy.
-   Mind that the project is archived and gets no more security fixes, while it holds the
-   admin token: start it when you need it, or use the `garage` CLI instead.
+   Running your own Garage? Look inside it with the `garage` CLI and the S3 API
+   (`backend/.agents/OPERATIONS.md`, "Auth is mandatory on every admin surface").
+   Garage's own web UI comes with its admin API (`[admin]`, port 3903): if you turn it
+   on, set a real `admin_token`, keep the port unpublished and put the same
+   authenticated reverse proxy in front of it.
    > 🔒 **files** — decide `FILE_VISIBILITY` deliberately, now. Leave it
    > `private` unless the files genuinely are public; then the bucket must refuse
    > anonymous reads (that is the default state of every managed bucket — do not
