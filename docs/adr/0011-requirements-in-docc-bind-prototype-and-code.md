@@ -5,7 +5,8 @@
 
 Note: ADR-0013 removes docc, the `docc:` tags and the requirements documents. The
 protokit submodule (optional, one-command removal, outside the LikeC4 model) and the
-template's scope carried over from ADR-0007 still stand.
+template's scope carried over from ADR-0007 still stand; they now live in
+[ADR-0017](./0017-template-scope-and-the-optional-prototype.md).
 
 Amendment (2026-12-26): the owner asked for the frontend config files and scripts to be
 type-checked, so `npm run check` there now does it. "The Vite configs are untyped" in the

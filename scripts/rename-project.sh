@@ -135,7 +135,7 @@ replace_all frontend LiteFront "$DISPLAY" . ':!src/generated' ':!*.svg'
 # An SVG is XML, where a bare & makes the whole image unreadable.
 replace_all frontend LiteFront "$(sed 's/&/\&amp;/g' <<<"$DISPLAY")" '*.svg'
 # The prototype carries the brand too (brand.ts, index.html) while it exists — a product
-# may have removed it (docs/adr/0011). Only prototype/: protokit's README credits
+# may have removed it (docs/adr/0017). Only prototype/: protokit's README credits
 # LiteFront by name, which is not the brand.
 if [[ -d "$ROOT/protokit/prototype" ]]; then
   replace_all protokit LiteFront "$DISPLAY" prototype ':!prototype/src/generated'

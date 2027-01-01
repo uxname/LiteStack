@@ -39,7 +39,7 @@ The submodules (and the meta-repo) point at **your own** repositories:
 
 ### Removing the prototype
 
-The prototype (`protokit/`) is there while it pays for itself (meta ADR-0011). When the
+The prototype (`protokit/`) is there while it pays for itself (meta ADR-0017). When the
 product no longer needs it — keeping it in line with the product costs more than it
 returns — remove it in one meta commit:
 

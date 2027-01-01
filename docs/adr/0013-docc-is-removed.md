@@ -1,7 +1,7 @@
 # ADR 0013: docc is removed from the template
 
 - **Date:** 2026-12-21
-- **Status:** accepted
+- **Status:** accepted; the rules of ADR-0011 that stand are in [ADR-0017](./0017-template-scope-and-the-optional-prototype.md)
 
 ## Context
 
