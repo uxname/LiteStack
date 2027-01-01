@@ -9,6 +9,9 @@ asks for. New: `domutils` 4 (dev-only, under `svgo`: GHSA-42h4-gpjh-8xhf) and
 rebuilt lock file otherwise gains a second, vulnerable one. A sweep also moves the Scalar
 bundle pinned in `backend/internal/devtools/devtools.go`; `deps-report.mjs` prints it.
 
+Note (2027-01-01): installs now skip versions younger than a few days, including urgent
+fixes; how to bypass that on purpose is in [ADR-0015](./0015-npm-install-hardening.md).
+
 ## Context
 
 `renovate.json` sat in the meta-repo, `backend/` and `frontend/` (ADR-0007 says

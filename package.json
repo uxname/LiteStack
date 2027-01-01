@@ -20,6 +20,10 @@
     "secrets": "bash -c 'if command -v gitleaks >/dev/null 2>&1; then gitleaks git --staged -v --no-banner .; else echo \"⚠️  gitleaks not installed; skipping secrets scan.\"; fi'",
     "prepare": "lefthook install || true"
   },
+  "allowScripts": {
+    "fsevents": false,
+    "lefthook": false
+  },
   "devDependencies": {
     "lefthook": "^2.3.3",
     "likec4": "^1.62.0"
