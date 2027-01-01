@@ -78,7 +78,8 @@ cp .env.example .env      # or export the same variables — both work
 docker compose up -d      # SSR container; PORT picks the HOST port, container listens on 3000
 ```
 
-or the dev server: `npm run gen` (backend must be running) → `npm run start:dev`.
+or the dev server: `npm run start:dev`. The GraphQL types are committed; after a schema
+change see [`.agents/CROSS-PROJECT.md`](../.agents/CROSS-PROJECT.md), seam 1.
 
 > **What `npm run gen` needs:** `VITE_GRAPHQL_API_URL` in the environment (exported, or
 > in `.env`) and the backend answering at it. The script names whichever is missing.
@@ -509,17 +510,42 @@ a second copy.
 
 **Restoring the bucket.** Practise it once before you need it. Two ways to have
 something to restore from: turn on the provider's object versioning, or copy the bucket
-on a schedule to a bucket at another provider (for example
-`rclone sync <src>:<bucket> <backup>:<bucket>-backup`, run from cron like the database
-dump above). To restore:
+on a schedule to a bucket at another provider. A plain `rclone sync` is not a backup: it
+also deletes from the copy whatever was deleted or overwritten in production. Keep the old
+versions with `--backup-dir`, as in this script, run daily from cron like the database
+dump above (set `SRC` and `DST`, for example `SRC=prod:uploads DST=backup:uploads-backup`):
+
+```bash
+#!/bin/sh
+# bucket-backup.sh: DST/current mirrors SRC; what a run would delete or overwrite is moved
+# to DST/old/<time of the run> and kept KEEP_DAYS days. Needs GNU date.
+set -eu
+rclone sync "$SRC" "$DST/current" --backup-dir "$DST/old/$(date -u +%F_%H%M%S)"
+
+# By folder name, not --min-age: a moved object keeps the date it was uploaded.
+cutoff=$(date -u -d "${KEEP_DAYS:-30} days ago" +%F)
+rclone mkdir "$DST/old"
+rclone lsf --dirs-only "$DST/old" | while read -r dir; do
+  if [ "$dir" \< "$cutoff" ]; then rclone purge "$DST/old/$dir"; fi
+done
+```
+
+To restore:
 
 1. Stop the backend copies (as in "Restoring the database", step 1), so nothing writes
-   while you copy.
-2. Copy the objects back: `rclone copy <backup>:<bucket>-backup <dst>:<bucket>`, or, with
-   versioning, restore the previous version of each lost object in the provider's console.
-3. Check one file: ask the API for a signed link to a known file (an avatar is the easiest)
+   while you copy. Pause the backup job too: after a loss, its next runs only count down
+   the retention of the old versions.
+2. Copy the last backup back: `rclone copy "$DST/current" "$SRC"`.
+3. A file deleted or overwritten before that backup is under `old/`. Find it with
+   `rclone lsf -R "$DST/old"` and copy it to its key:
+   `rclone copyto "$DST/old/<time>/<key>" "$SRC/<key>"`. To return everything to the moment
+   of a database dump, copy every `old/<time>` folder newer than the dump over the bucket,
+   newest first: `rclone copy "$DST/old/<time>" "$SRC"`.
+   With provider versioning instead of the script, restore the previous version of each lost
+   object in the provider's console.
+4. Check one file: ask the API for a signed link to a known file (an avatar is the easiest)
    and open it; a 200 with the right image means the keys and the rows still agree.
-4. Start the backend copies again.
+5. Start the backend copies again and resume the backup job.
 
 Restore the database and the bucket from the same moment when you can: a row that points
 at a missing object shows as a broken file, and an object with no row is an orphan (see
